@@ -10,6 +10,7 @@ FOLDER = Path(__file__).with_name("chat_logs")
 
 def conversations():
     chats = []
+    settings = chat_settings()
     for path in FOLDER.glob("chat_*.json"):
         try:
             data = json.loads(path.read_bytes())
@@ -44,7 +45,8 @@ def conversations():
                                   for c in visible):
             continue
         visible.append(chat)
-    return visible
+    return [dict(chat, title=settings.get(chat["id"], {}).get("title"))
+            for chat in visible if not settings.get(chat["id"], {}).get("deleted")]
 
 
 def save_chat(ident, urls, turns):
@@ -52,3 +54,18 @@ def save_chat(ident, urls, turns):
     path = FOLDER / f"chat_{ident}.json"
     path.write_text(json.dumps(dict(urls=urls, turns=turns), ensure_ascii=False, indent=2),
                     encoding="utf-8")
+
+
+def chat_settings():
+    try:
+        return json.loads((FOLDER / "settings.json").read_bytes())
+    except FileNotFoundError:
+        return {}
+
+
+def update_chat(ident, **changes):
+    settings = chat_settings()
+    settings.setdefault(ident, {}).update(changes)
+    pending = FOLDER / "settings.tmp"
+    pending.write_text(json.dumps(settings, ensure_ascii=False), encoding="utf-8")
+    pending.replace(FOLDER / "settings.json")

@@ -1,5 +1,5 @@
 from datetime import date
-from chat_store import conversations, save_chat
+from chat_store import conversations, save_chat, update_chat
 import asyncio
 import os
 from pathlib import Path
@@ -91,7 +91,7 @@ def chat_list():
     group = None
     for chat in chats:
         turns = chat["history"]
-        if search and not any(search in t["question"].casefold() or search in t["answer"].casefold()
+        if search and search not in (chat["title"] or "").casefold() and not any(search in t["question"].casefold() or search in t["answer"].casefold()
                               for t in turns):
             continue
         age = (date.today() - chat["date"].date()).days
@@ -103,11 +103,27 @@ def chat_list():
         title = " ".join(turns[0]["question"].split()) or "Untitled chat"
         if title.startswith("Summarize the main ideas") and chat["urls"]:
             title = "Summary · " + urlsplit(chat["urls"][0]).hostname
-        active = chat["id"] == state.chat_id
-        st.button(title[:36] + ("…" if len(title) > 36 else ""), key="open_" + chat["id"],
-                  icon=":material/chat_bubble_outline:", type="primary" if active else "tertiary",
-                  on_click=open_chat, args=(chat,), use_container_width=True,
-                  help=f"{chat['date']:%d %b %Y, %H:%M} · {len(turns)} exchanges")
+        title = chat["title"] or title
+        ident = chat["id"]
+        active = ident == state.chat_id
+        item, menu = st.columns([5, 1], gap="small", vertical_alignment="center")
+        item.button(title[:36] + ("…" if len(title) > 36 else ""), key="open_" + ident,
+                    type="primary" if active else "tertiary", on_click=open_chat,
+                    args=(chat,), use_container_width=True, help=title)
+        with menu.popover("⋯", help=f"Options for {title}"):
+            with st.form("rename_" + ident):
+                new_title = st.text_input("Chat name", value=title, max_chars=100)
+                if st.form_submit_button("Rename"):
+                    if new_title.strip():
+                        update_chat(ident, title=new_title.strip())
+                        st.rerun()
+                    st.error("Enter a chat name.")
+            if st.checkbox("Confirm deletion", key="confirm_" + ident):
+                if st.button("Delete chat", key="delete_" + ident):
+                    update_chat(ident, deleted=True)
+                    if active:
+                        reset_chat()
+                    st.rerun()
     if group is None:
         st.caption("No matching conversations.")
 
