@@ -38,7 +38,7 @@ class WebsiteIndex:
         return self.store.similarity_search(query, k=k, filter={"page_version": {"$in": self.versions}})
 
 
-def _index_page(store, url, model, refresh):
+def _index_page(store, url, model, refresh, page=None):
     # Bump the schema version when extraction or splitting changes.
     digest = sha256(json.dumps([1, model, url]).encode()).hexdigest()
     manifest = INDEX_DIR / f"{digest}.json"
@@ -53,7 +53,8 @@ def _index_page(store, url, model, refresh):
         except (ValueError, TypeError, KeyError, FileNotFoundError):
             pass
 
-    page, = WebBaseLoader(web_paths=[url], raise_for_status=True,
+    if page is None:
+        page, = WebBaseLoader(web_paths=[url], raise_for_status=True,
                           requests_kwargs={"timeout": 15}).load()
     page.page_content = "\n".join(line.strip() for line in page.page_content.splitlines() if line.strip())
     if not page.page_content:
@@ -73,14 +74,15 @@ def _index_page(store, url, model, refresh):
     return version
 
 
-def build_index(urls, key, refresh=False):
+def build_index(urls, key, refresh=False, pages=None):
     model = os.getenv("EMBEDDING_MODEL", "models/gemini-embedding-001")
     embeddings = GoogleGenerativeAIEmbeddings(model=model, google_api_key=key)
     with _index_lock:
         INDEX_DIR.mkdir(exist_ok=True)
         store = Chroma(collection_name="pages-" + sha256(model.encode()).hexdigest()[:32],
                        embedding_function=embeddings, persist_directory=str(INDEX_DIR))
-        versions = [_index_page(store, url, model, refresh) for url in urls]
+        versions = [_index_page(store, url, model, refresh, pages.get(url) if pages else None)
+                    for url in urls]
     return WebsiteIndex(store, versions)
 
 

@@ -1,3 +1,4 @@
+from crawler import crawl, CrawlError
 import html
 import streamlit.components.v1 as components
 from chat_store import conversations, save_chat, update_chat, delete_chat
@@ -241,6 +242,11 @@ with st.sidebar:
     brand()
     st.markdown("#### Sources")
     st.caption("Paste one public page URL per line.")
+    deep = st.toggle("Deep crawl", help="Follow internal links from one starting URL.")
+    if deep:
+        limit = st.slider("Maximum pages", 2, 20, 5)
+        depth = st.slider("Link depth", 1, 4, 2)
+        st.caption("Use one starting URL. Only links on the same origin are followed.")
     with st.form("pages"):
         raw = st.text_area("Website URLs", key="page_input", height=120, label_visibility="collapsed", placeholder="https://example.com/…",
                            help="Enter one public, text-based page per line.")
@@ -256,9 +262,24 @@ with st.sidebar:
         except ValueError:
             st.error("Enter one valid HTTP or HTTPS URL per line.")
         else:
+            if deep and len(urls) != 1:
+                st.error("Enter one URL for deep crawling.")
+                st.stop()
             try:
+                pages = None
+                if deep:
+                    with st.status("Discovering pages…") as status_box:
+                        pages, skipped = crawl(urls[0], limit, depth,
+                                               lambda message: status_box.update(label=message))
+                        urls = tuple(pages)
+                        status_box.update(label=f"Found {len(urls)} pages · {skipped} skipped")
                 with st.spinner("Opening website indexes…"):
-                    index = build_index(urls, key, refresh=True) if refresh else build_index(urls, key)
+                    if pages or refresh:
+                        index = build_index(urls, key, refresh=refresh, pages=pages)
+                    else:
+                        index = build_index(urls, key)
+            except CrawlError as exc:
+                st.error(str(exc))
             except Exception as exc:
                 status = getattr(getattr(exc, "response", None), "status_code", None)
                 cause = exc.__cause__ or exc
@@ -281,16 +302,16 @@ with st.sidebar:
                     reset_chat()
                 state.urls = urls
     if state.urls:
-        st.markdown("##### Active pages")
-        for url in state.urls:
-            st.link_button((urlsplit(url).hostname + urlsplit(url).path.rstrip("/"))[:35], url, help=url, use_container_width=True)
+        with st.expander(f"Active pages · {len(state.urls)}", expanded=len(state.urls) <= 2):
+            for url in state.urls:
+                st.link_button((urlsplit(url).hostname + urlsplit(url).path.rstrip("/"))[:35], url, help=url, use_container_width=True)
     st.button("New chat", icon=":material/edit_square:", on_click=reset_chat,
                   use_container_width=True)
     history_panel = st.expander("Recents", expanded=True)
     st.divider()
     with st.expander("About WebMind AI", icon=":material/info:"):
         st.caption("Gemini uses the last five exchanges for context. Pages and questions are sent to Google. Chats are saved locally. Change the theme in Settings.")
-        st.caption("Each URL loads one page. Sites requiring JavaScript or sign-in may be unavailable.")
+        st.caption("Deep crawl follows links on the same site. Sites requiring JavaScript or sign-in may be unavailable.")
 
 count = len(state.urls)
 status = f"{count} active source{'s' if count != 1 else ''}" if count else "No sources yet"
