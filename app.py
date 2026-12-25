@@ -96,6 +96,43 @@ def open_chat(chat):
     state.snapshot = chat["legacy"]
 
 
+@st.dialog("Rename chat")
+def rename_dialog(chat, title):
+    with st.form("rename_form_" + chat["id"], border=False):
+        name = st.text_input("Chat name", value=title[:100], max_chars=100).strip()
+        save, cancel = st.columns(2)
+        if save.form_submit_button("Save", type="primary", use_container_width=True):
+            if not name:
+                st.error("Enter a chat name.")
+            else:
+                try:
+                    update_chat(chat["id"], title=name)
+                except OSError:
+                    st.error("Could not save this name. Try again.")
+                else:
+                    st.rerun()
+        if cancel.form_submit_button("Cancel", use_container_width=True):
+            st.rerun()
+
+
+@st.dialog("Delete chat?")
+def delete_dialog(chat, title):
+    st.text(title)
+    st.write("This permanently deletes the conversation and its saved files.")
+    cancel, confirm = st.columns(2)
+    if cancel.button("Cancel", use_container_width=True):
+        st.rerun()
+    if confirm.button("Delete chat", type="primary", use_container_width=True):
+        try:
+            delete_chat(chat)
+        except OSError:
+            st.error("Could not finish deleting this chat. Try again.")
+            return
+        if chat["id"] == state.chat_id:
+            reset_chat()
+        st.rerun()
+
+
 def chat_list():
     chats = conversations()
     if not chats:
@@ -121,29 +158,17 @@ def chat_list():
                     icon=":material/push_pin:" if chat["pinned"] else None,
                     type="primary" if active else "tertiary", on_click=open_chat,
                     args=(chat,), use_container_width=True, help=title)
-        with menu.popover("Options", icon=":material/more_horiz:", help=f"Options for {title}"):
-            if st.button("Unpin chat" if chat["pinned"] else "Pin chat",
-                         key="pin_" + ident, icon=":material/push_pin:",
-                         type="tertiary", use_container_width=True):
+        with menu.popover("Options", icon=":material/more_horiz:"):
+            if st.button("Unpin" if chat["pinned"] else "Pin", key="pin_" + ident,
+                         icon=":material/push_pin:", type="tertiary", use_container_width=True):
                 update_chat(ident, pinned=not chat["pinned"])
                 st.rerun()
-            with st.form("rename_" + ident, border=False):
-                new_title = st.text_input("Chat name", value=title, max_chars=100)
-                if st.form_submit_button("Rename"):
-                    if new_title.strip():
-                        update_chat(ident, title=new_title.strip())
-                        st.rerun()
-                    st.error("Enter a chat name.")
-            if st.checkbox("Confirm deletion", key="confirm_" + ident):
-                if st.button("Delete chat", key="delete_" + ident):
-                    try:
-                        delete_chat(chat)
-                    except OSError:
-                        st.error("Could not finish deleting this chat. Try again.")
-                        return
-                    if active:
-                        reset_chat()
-                    st.rerun()
+            if st.button("Rename", key="rename_" + ident, icon=":material/edit:",
+                         type="tertiary", use_container_width=True):
+                state.pending_dialog = ("rename", chat, title)
+            if st.button("Delete", key="delete_" + ident, icon=":material/delete:",
+                         type="tertiary", use_container_width=True):
+                state.pending_dialog = ("delete", chat, title)
     if not found:
         st.caption("No matching conversations.")
 
@@ -278,3 +303,9 @@ if query and query.strip():
 with history_panel:
     chat_list()
 
+
+pending = state.pop("pending_dialog", None)
+if pending:
+    action_name, selected_chat, selected_title = pending
+    dialog = rename_dialog if action_name == "rename" else delete_dialog
+    dialog(selected_chat, selected_title)
