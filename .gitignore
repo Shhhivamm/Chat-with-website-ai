@@ -25,3 +25,7 @@ env/
 
 # Python testing cache
 .pytest_cache/
+
+# Local website indexes
+/.webmind/
+

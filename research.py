@@ -2,6 +2,9 @@
 import json
 from langchain_core.utils.json import parse_partial_json
 import os
+from hashlib import sha256
+from pathlib import Path
+from threading import Lock
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -20,17 +23,65 @@ def parse_urls(raw):
     return urls
 
 
-def build_index(urls, key):
-    pages = WebBaseLoader(web_paths=list(urls), raise_for_status=True,
+INDEX_DIR = Path(__file__).with_name(".webmind")
+_index_lock = Lock()
+
+
+class WebsiteIndex:
+    """Limit each query to the pages selected for this conversation."""
+
+    def __init__(self, store, versions):
+        self.store = store
+        self.versions = versions
+
+    def similarity_search(self, query, k=6):
+        return self.store.similarity_search(query, k=k, filter={"page_version": {"$in": self.versions}})
+
+
+def _index_page(store, url, model, refresh):
+    # Bump the schema version when extraction or splitting changes.
+    digest = sha256(json.dumps([1, model, url]).encode()).hexdigest()
+    manifest = INDEX_DIR / f"{digest}.json"
+    if not refresh and manifest.exists():
+        try:
+            saved = json.loads(manifest.read_text(encoding="utf8"))
+            version = saved["version"]
+            if isinstance(version, str) and saved["count"] > 0:
+                records = store.get(where={"page_version": version}, include=[])
+                if len(records["ids"]) == saved["count"]:
+                    return version
+        except (ValueError, TypeError, KeyError, FileNotFoundError):
+            pass
+
+    page, = WebBaseLoader(web_paths=[url], raise_for_status=True,
                           requests_kwargs={"timeout": 15}).load()
-    for page in pages:
-        page.page_content = "\n".join(s.strip() for s in page.page_content.splitlines() if s.strip())
-        if not page.page_content:
-            raise ValueError("Empty website")
-    chunks = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150).split_documents(pages)
-    embeddings = GoogleGenerativeAIEmbeddings(
-        model=os.getenv("EMBEDDING_MODEL", "models/gemini-embedding-001"), google_api_key=key)
-    return Chroma.from_documents(chunks, embeddings, collection_name=f"pages-{uuid4().hex}")
+    page.page_content = "\n".join(line.strip() for line in page.page_content.splitlines() if line.strip())
+    if not page.page_content:
+        raise ValueError("Empty website")
+    version = uuid4().hex
+    page.metadata.update(source=url, page_version=version)
+    chunks = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150).split_documents([page])
+    # Publish only complete pages. Other open chats can keep using their previous version.
+    pending = manifest.with_suffix(f".{version}.tmp")
+    try:
+        store.add_documents(chunks)
+        pending.write_text(json.dumps({"version": version, "count": len(chunks)}), encoding="utf8")
+        pending.replace(manifest)
+    except Exception:
+        store.delete(where={"page_version": version})
+        raise
+    return version
+
+
+def build_index(urls, key, refresh=False):
+    model = os.getenv("EMBEDDING_MODEL", "models/gemini-embedding-001")
+    embeddings = GoogleGenerativeAIEmbeddings(model=model, google_api_key=key)
+    with _index_lock:
+        INDEX_DIR.mkdir(exist_ok=True)
+        store = Chroma(collection_name="pages-" + sha256(model.encode()).hexdigest()[:32],
+                       embedding_function=embeddings, persist_directory=str(INDEX_DIR))
+        versions = [_index_page(store, url, model, refresh) for url in urls]
+    return WebsiteIndex(store, versions)
 
 
 def chat_model(key):

@@ -90,7 +90,7 @@ def reset_chat():
 
 def open_chat(chat):
     if state.urls != chat["urls"] and "index" in state:
-        state.pop("index").delete_collection()
+        state.pop("index")
     state.urls = chat["urls"]
     state.page_input = "\n".join(state.urls)
     state.history = chat["history"]
@@ -245,6 +245,7 @@ with st.sidebar:
         raw = st.text_area("Website URLs", key="page_input", height=120, label_visibility="collapsed", placeholder="https://example.com/…",
                            help="Enter one public, text-based page per line.")
         load = st.form_submit_button("Load websites", icon=":material/add_link:", type="primary", use_container_width=True)
+        refresh = st.checkbox("Refresh from websites", help="Download and re-index these pages when you click Load websites.")
     if not key:
         st.warning("Set GOOGLE_API_KEY in .env and reload the page.")
     if load and key:
@@ -256,8 +257,8 @@ with st.sidebar:
             st.error("Enter one valid HTTP or HTTPS URL per line.")
         else:
             try:
-                with st.spinner("Reading pages and indexing passages…"):
-                    index = build_index(urls, key)
+                with st.spinner("Opening website indexes…"):
+                    index = build_index(urls, key, refresh=True) if refresh else build_index(urls, key)
             except Exception as exc:
                 status = getattr(getattr(exc, "response", None), "status_code", None)
                 cause = exc.__cause__ or exc
@@ -275,13 +276,10 @@ with st.sidebar:
                 else:
                     st.error(f"Indexing failed ({type(cause).__name__}). Check page access and Gemini settings.")
             else:
-                previous = state.get("index")
                 state.index = index
                 if urls != state.urls and state.urls:
                     reset_chat()
                 state.urls = urls
-                if previous is not None:
-                    previous.delete_collection()
     if state.urls:
         st.markdown("##### Active pages")
         for url in state.urls:
@@ -321,7 +319,7 @@ else:
     if not count:
         st.info("This chat has no saved links. Load a website in the sidebar to continue.")
     elif "index" not in state:
-        st.caption("Your next question will refresh the saved pages.")
+        st.caption("Your next question will reuse saved indexes and load any missing pages.")
     for col, (label, icon, prompt) in zip(st.columns(3) if count else [], prompts):
         if col.button(label, key=icon, icon=f":material/{icon}:", use_container_width=True):
             action = prompt

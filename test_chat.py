@@ -20,8 +20,10 @@ class ChatTests(unittest.TestCase):
     def test_streamlit_sdk_initialization(self):
         # Exercise real client initialization on the Streamlit worker, offline.
         page = Document(page_content="Example", metadata={"source": "https://example.org"})
-        with patch("research.WebBaseLoader.load", return_value=[page]), \
-                patch("research.Chroma.from_documents", return_value=Mock()) as store:
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as tmp, patch("research.WebBaseLoader.load", return_value=[page]), \
+                patch("research.Chroma") as store, patch("research.INDEX_DIR", Path(tmp)):
             app = AppTest.from_file("app.py", default_timeout=30).run()
             app.text_area[0].input("https://example.org")
             app.sidebar.button[0].click().run()
