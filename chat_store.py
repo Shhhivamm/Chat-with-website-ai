@@ -1,0 +1,54 @@
+"""Local conversation storage, including the original timestamped snapshots."""
+import json
+from datetime import datetime
+from pathlib import Path
+
+from research import parse_urls
+
+FOLDER = Path(__file__).with_name("chat_logs")
+
+
+def conversations():
+    chats = []
+    for path in FOLDER.glob("chat_*.json"):
+        try:
+            data = json.loads(path.read_bytes())
+            turns = data["turns"] if isinstance(data, dict) else data
+            history = []
+            for item in turns:
+                if isinstance(item, list):
+                    question, answer = item
+                    item = dict(question=question, answer=answer, sources=[])
+                if not all(isinstance(item[k], str) for k in ("question", "answer")):
+                    raise ValueError
+                for source in item["sources"]:
+                    if not isinstance(source["excerpt"], str) or not parse_urls(source["url"]):
+                        raise ValueError
+                history.append(item)
+            if not history:
+                continue
+            urls = data["urls"] if isinstance(data, dict) else [
+                s["url"] for turn in history for s in turn["sources"]]
+            urls = parse_urls("\n".join(urls))
+            ident = path.stem[5:]
+            legacy = isinstance(turns[0], list)
+            date = (datetime.strptime(ident, "%Y-%m-%d_%H-%M-%S") if legacy
+                    else datetime.fromtimestamp(path.stat().st_mtime))
+            chats.append(dict(id=ident, date=date, history=history, urls=urls, legacy=legacy))
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            continue
+    visible = []
+    for chat in sorted(chats, key=lambda c: c["date"], reverse=True):
+        turns = chat["history"]
+        if chat["legacy"] and any(c["legacy"] and c["history"][:len(turns)] == turns
+                                  for c in visible):
+            continue
+        visible.append(chat)
+    return visible
+
+
+def save_chat(ident, urls, turns):
+    FOLDER.mkdir(exist_ok=True)
+    path = FOLDER / f"chat_{ident}.json"
+    path.write_text(json.dumps(dict(urls=urls, turns=turns), ensure_ascii=False, indent=2),
+                    encoding="utf-8")

@@ -1,122 +1,243 @@
+from datetime import date
+from chat_store import conversations, save_chat
+import asyncio
 import os
-import json
-from datetime import datetime
+from pathlib import Path
+from uuid import uuid4
+from urllib.parse import urlsplit
+
 import streamlit as st
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
-from langchain_community.document_loaders import WebBaseLoader
-from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_community.vectorstores import Chroma
-from langchain_google_genai import GoogleGenerativeAIEmbeddings, ChatGoogleGenerativeAI
-from langchain.chains import RetrievalQA
+from research import ask, build_index, chat_model, parse_urls
 
-# Load environment variables
-load_dotenv()
-GEMINI_API_KEY = os.getenv("GOOGLE_API_KEY")
+st.set_page_config(page_title="WebMind AI", page_icon=":material/hub:", layout="centered")
+# A Streamlit rerun shares the server's environment with previous runs.
+env_path = Path(__file__).with_name(".env")
+load_dotenv(env_path)  # Preserve optional model settings.
+config = dotenv_values(env_path)
+key = config.get("GOOGLE_API_KEY", os.getenv("GOOGLE_API_KEY"))
+state = st.session_state
+# LangChain's Gemini SDK constructs async gRPC clients even for sync calls.
+# Streamlit runs each interaction in a worker thread without a default loop.
+try:
+    asyncio.get_running_loop()
+except RuntimeError:
+    if "sdk_loop" not in state or state.sdk_loop.is_closed():
+        state.sdk_loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(state.sdk_loop)
+state.setdefault("urls", ())
+state.setdefault("history", [])
+state.setdefault("chat_id", uuid4().hex)
 
-# Theme toggle
-theme = st.radio("🌓 Choose Theme", ["Light", "Dark"], horizontal=True)
-if theme == "Dark":
+st.html(Path(__file__).with_name("style.css"))
+
+
+def select_example(url):
+    state.page_input = url
+
+
+def brand():
     st.markdown("""
-    <style>
-        body, .stApp { background-color: #0e1117; color: white; }
-        .stTextInput input, .stTextArea textarea, .stButton>button {
-            background-color: #222; color: white; border-radius: 10px;
-        }
-    </style>
+    <div class="brand"><span class="symbol">✳</span> WebMind <span class="ai">AI</span></div>
     """, unsafe_allow_html=True)
 
-# Save chat history locally
-def save_chat_log():
-    os.makedirs("chat_logs", exist_ok=True)
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    filepath = f"chat_logs/chat_{timestamp}.json"
-    with open(filepath, "w") as f:
-        json.dump(st.session_state.chat_history, f, indent=4)
 
-# Load and embed website content
-@st.cache_resource
-def get_vectorstore_from_url(urls):
-    loader = WebBaseLoader(urls)
-    documents = loader.load()
+def welcome():
+    # A tilted wireframe globe with an orbit, drawn locally at any resolution.
+    rings = "".join(f'<ellipse rx="{r}" ry="45"/>' for r in (10, 24, 36, 43))
+    st.markdown(f"""
+<div class="welcome">
+<svg viewBox="0 0 210 132" width="198" aria-hidden="true">
+<g transform="translate(105 66) rotate(24)" stroke="#8060ec" stroke-width="1.35" fill="none">
+<circle r="45" fill="#aa90ff" fill-opacity=".12"/>{rings}
+<ellipse rx="45" ry="12"/><ellipse rx="45" ry="29"/><ellipse rx="45" ry="40"/>
+</g>
+<g transform="translate(105 66) rotate(-22)" fill="#7754ea">
+<ellipse rx="83" ry="16" fill="none" stroke="#9579fa" stroke-width="1.5"/>
+<circle cx="-76" cy="6.5" r="4"/><circle cx="80" cy="-4" r="3"/>
+</g>
+<path fill="#855ff5" d="M157 8q1 12 12 13-11 1-12 13-1-12-12-13 11-1 12-13M47 35q1 7 7 8-6 1-7 8-1-7-7-8 6-1 7-8M163 87q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9"/>
+</svg>
+<h1>Chat with <span>your sources</span></h1>
+<p>Add a link in the sidebar to ask questions, get summaries<br class="desktop"> and check answers against the original text.</p>
+</div>""", unsafe_allow_html=True)
 
-    splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=100)
-    chunks = splitter.split_documents(documents)
 
-    embeddings = GoogleGenerativeAIEmbeddings(
-        model="models/embedding-001",
-        google_api_key=GEMINI_API_KEY
-    )
+def reset_chat():
+    state.history = []
+    state.chat_id = uuid4().hex
+    state.snapshot = False
 
-    vectorstore = Chroma.from_documents(chunks, embeddings)
-    return vectorstore
 
-# Page config
-st.set_page_config(page_title="Chat with Website 🤖", layout="centered")
+def open_chat(chat):
+    if state.urls != chat["urls"] and "index" in state:
+        state.pop("index").delete_collection()
+    state.urls = chat["urls"]
+    state.page_input = "\n".join(state.urls)
+    state.history = chat["history"]
+    state.chat_id = chat["id"]
+    state.snapshot = chat["legacy"]
 
-# App UI
-st.title("💬 Chat with a Website using Gemini AI")
-st.markdown("Paste one or more website URLs (not JS-heavy) and ask questions about them!")
 
-# Input URLs
-url_input = st.text_area("📄 Enter one or more URLs (one per line)", height=150, placeholder="https://realpython.com/\nhttps://geeksforgeeks.org/...")
-urls = [u.strip() for u in url_input.split("\n") if u.strip()]
+def chat_list():
+    st.markdown("#### Chat history")
+    chats = conversations()
+    if not chats:
+        st.caption("Your conversations will appear here.")
+        return
+    search = st.text_input("Search chats", placeholder="Search chats", label_visibility="collapsed",
+                           icon=":material/search:").strip().casefold()
+    group = None
+    for chat in chats:
+        turns = chat["history"]
+        if search and not any(search in t["question"].casefold() or search in t["answer"].casefold()
+                              for t in turns):
+            continue
+        age = (date.today() - chat["date"].date()).days
+        heading = ("Today" if age == 0 else "Yesterday" if age == 1 else
+                   "Previous 7 days" if age < 7 else chat["date"].strftime("%B %Y"))
+        if heading != group:
+            st.caption(heading)
+            group = heading
+        title = " ".join(turns[0]["question"].split()) or "Untitled chat"
+        if title.startswith("Summarize the main ideas") and chat["urls"]:
+            title = "Summary · " + urlsplit(chat["urls"][0]).hostname
+        active = chat["id"] == state.chat_id
+        st.button(title[:36] + ("…" if len(title) > 36 else ""), key="open_" + chat["id"],
+                  icon=":material/chat_bubble_outline:", type="primary" if active else "tertiary",
+                  on_click=open_chat, args=(chat,), use_container_width=True,
+                  help=f"{chat['date']:%d %b %Y, %H:%M} · {len(turns)} exchanges")
+    if group is None:
+        st.caption("No matching conversations.")
 
-# Process URLs
-if urls:
-    with st.spinner("⏳ Loading and processing websites..."):
+
+def show_turn(turn):
+    with st.chat_message("assistant", avatar=":material/auto_awesome:"):
+        st.markdown(turn["answer"])
+        if turn["sources"]:
+            with st.expander(f"View cited passages · {len(turn['sources'])}"):
+                for i, source in enumerate(turn["sources"], 1):
+                    st.link_button(f"[{i}] Open original page", source["url"], help=source["url"])
+                    st.text(source["excerpt"])
+
+
+with st.sidebar:
+    brand()
+    st.markdown("#### Sources")
+    st.caption("Paste one public page URL per line.")
+    with st.form("pages"):
+        raw = st.text_area("Website URLs", key="page_input", height=120, label_visibility="collapsed", placeholder="https://example.com/…",
+                           help="Enter one public, text-based page per line.")
+        load = st.form_submit_button("Load websites", icon=":material/add_link:", type="primary", use_container_width=True)
+    if not key:
+        st.warning("Set GOOGLE_API_KEY in .env and reload the page.")
+    if load and key:
         try:
-            vectorstore = get_vectorstore_from_url(urls)
-        except Exception as e:
-            import traceback
-            st.error(f"❌ Failed to load website(s): {str(e)}")
-            st.code(traceback.format_exc(), language='python')
-            st.stop()
+            urls = parse_urls(raw)
+            if not urls:
+                raise ValueError()
+        except ValueError:
+            st.error("Enter one valid HTTP or HTTPS URL per line.")
+        else:
+            try:
+                with st.spinner("Reading pages and indexing passages…"):
+                    index = build_index(urls, key)
+            except Exception as exc:
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                cause = exc.__cause__ or exc
+                code = getattr(cause, "code", None)
+                if "API_KEY_INVALID" in str(cause) or code == 401:
+                    st.error("Gemini rejected the API key. Update GOOGLE_API_KEY in .env and retry.")
+                elif code == 429:
+                    st.error("Gemini embedding quota or rate limit reached. Check your quota before retrying.")
+                elif code == 403:
+                    st.error("Gemini denied access. Check the API key restrictions and project permissions.")
+                elif code == 404:
+                    st.error("Gemini couldn't find the configured embedding model.")
+                elif status:
+                    st.error(f"Website request failed (HTTP {status}). Check the URL and page access.")
+                else:
+                    st.error(f"Indexing failed ({type(cause).__name__}). Check page access and Gemini settings.")
+            else:
+                previous = state.get("index")
+                state.index = index
+                if urls != state.urls and state.urls:
+                    reset_chat()
+                state.urls = urls
+                if previous is not None:
+                    previous.delete_collection()
+    if state.urls:
+        st.markdown("##### Active pages")
+        for url in state.urls:
+            st.link_button((urlsplit(url).hostname + urlsplit(url).path.rstrip("/"))[:35], url, help=url, use_container_width=True)
+    st.button("New chat", icon=":material/edit_square:", on_click=reset_chat,
+                  use_container_width=True)
+    history_panel = st.container()
+    st.divider()
+    with st.expander("About WebMind AI", icon=":material/info:"):
+        st.caption("Gemini uses the last five exchanges for context. Pages and questions are sent to Google. Chats are saved locally. Change the theme in Settings.")
+        st.caption("Each URL loads one page. Sites requiring JavaScript or sign-in may be unavailable.")
 
-        llm = ChatGoogleGenerativeAI(
-            model="gemini-2.5-flash",
-            google_api_key=GEMINI_API_KEY,
-            temperature=0.2
-        )
+count = len(state.urls)
+status = f"{count} active source{'s' if count != 1 else ''}" if count else "No sources yet"
+st.markdown(f'<div class="bar"><b>Research chat</b><span class="status {"live" if count else ""}">{status}</span></div>',
+            unsafe_allow_html=True)
+action = None
+if not count and not state.history:
+    welcome()
+    st.markdown('<div class="label">Try a sample article</div>', unsafe_allow_html=True)
+    examples = [("Subconscious", "psychology"), ("Solar System", "public"), ("Machine learning", "memory")]
+    for col, (topic, icon) in zip(st.columns(3), examples):
+        url = "https://en.wikipedia.org/wiki/" + topic.replace(" ", "_")
+        col.button(topic, icon=f":material/{icon}:", on_click=select_example, args=(url,),
+                   use_container_width=True, help="Fill the sidebar with this Wikipedia link")
+    if state.get("page_input"):
+        st.info("Select Load websites in the sidebar to start chatting.")
+else:
+    if not state.history:
+        st.title("What would you like to know?", anchor=False)
+        st.caption("Choose a starting point or ask your own question below.")
+    prompts = [
+        ("Summarize pages", "short_text", "Summarize the main ideas from the retrieved passages in simple terms."),
+        ("Key concepts", "lightbulb", "Explain the key concepts in these sources in plain language."),
+        ("Study questions", "quiz", "Write three study questions with short answers based on these sources."),
+    ]
+    if not count:
+        st.info("This chat has no saved links. Load a website in the sidebar to continue.")
+    elif "index" not in state:
+        st.caption("Your next question will refresh the saved pages.")
+    for col, (label, icon, prompt) in zip(st.columns(3) if count else [], prompts):
+        if col.button(label, icon=f":material/{icon}:", use_container_width=True):
+            action = prompt
+    for turn in state.history:
+        with st.chat_message("user"):
+            st.markdown(turn["question"])
+        show_turn(turn)
 
-        retriever = vectorstore.as_retriever()
-        qa_chain = RetrievalQA.from_chain_type(llm=llm, retriever=retriever)
+query = st.chat_input("Ask WebMind AI about your sources…" if count else "Load a website to start chatting",
+                      disabled=not count)
+query = action or query
+if query and query.strip():
+    with st.chat_message("user"):
+        st.markdown(query)
+    try:
+        with st.spinner("Finding supporting passages…"):
+            if "index" not in state:
+                state.index = build_index(state.urls, key)
+            turn = ask(state.index, chat_model(key), state.history, query.strip())
+    except Exception:
+        st.error("Couldn't generate a cited answer. Retry your question or check Gemini access and quota.")
+    else:
+        state.history.append(turn)
+        show_turn(turn)
+        try:
+            if state.get("snapshot"):
+                state.chat_id = uuid4().hex
+                state.snapshot = False
+            save_chat(state.chat_id, state.urls, state.history)
+        except OSError:
+            st.warning("Chat is available in this session but couldn't be saved locally.")
 
-        st.success("✅ Websites loaded and ready!")
-
-        # Chat state
-        if "chat_history" not in st.session_state:
-            st.session_state.chat_history = []
-
-        # Clear history
-        if st.button("🗑️ Clear Chat History"):
-            st.session_state.chat_history = []
-            st.rerun()
-
-
-
-        # Summarize
-        if st.button("📝 Summarize Website(s)"):
-            with st.spinner("Summarizing..."):
-                summary = qa_chain.run("Summarize these websites in simple terms.")
-                st.session_state.chat_history.append(("Summarize these websites in simple terms.", summary))
-                save_chat_log()
-                st.markdown("### 📋 Summary")
-                st.markdown(summary)
-
-        # Ask questions
-        query = st.text_input("❓ Ask a question", key="user_question")
-        if query:
-            with st.spinner("🤖 Thinking..."):
-                response = qa_chain.run(query)
-                st.session_state.chat_history.append((query, response))
-                save_chat_log()
-
-        # Show chat
-        if st.session_state.chat_history:
-            st.markdown("---")
-            st.subheader("🧠 Chat History")
-            for user, bot in st.session_state.chat_history[::-1]:
-                st.markdown(f"**🧑‍💻 You:** {user}")
-                st.markdown(f"**🤖 Gemini:** {bot}")
-                st.markdown("---")
+with history_panel:
+    chat_list()

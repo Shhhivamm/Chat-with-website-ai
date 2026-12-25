@@ -1,0 +1,43 @@
+:root { --violet:#7050df; --line:rgba(139,125,178,.22); }
+[data-testid=stMainBlockContainer], [data-testid=stBottomBlockContainer] {max-width:880px; padding-inline:2rem}
+[data-testid=stMainBlockContainer] {padding-top:4.4rem}
+[data-testid=stSidebar] {border-right:1px solid var(--line); background:rgba(135,106,226,.065)}
+[data-testid=stSidebarUserContent] {padding-top:1rem}
+.brand,.bar,.status {display:flex; align-items:center}
+.brand {gap:8px; font-size:23px; font-weight:750; letter-spacing:-1px; margin-bottom:36px}
+.symbol {background:linear-gradient(140deg,#9374ff,#5232c4);color:white; width:39px;height:39px;border-radius:12px;display:grid;place-items:center;font:31px/1 Arial; margin-right:3px}
+.ai,.welcome span {color:#8662f3}
+[data-testid=stForm] {padding:0; border:0}
+[data-testid=stTextArea] textarea {font-size:14px}
+[data-testid=stTextArea] [data-baseweb=textarea] {border:1px solid var(--line);border-radius:12px}
+[data-testid=stTextArea] [data-baseweb=textarea]:focus-within {border-color:var(--violet)}
+button[kind],a[kind] {border-radius:12px; min-height:44px}
+button[kind=primaryFormSubmit],button[kind=primaryFormSubmit]:focus {background:#6946db;border-color:#6946db;color:white}
+button[kind=primaryFormSubmit]:hover {background:#5634c4}
+.bar {justify-content:space-between; padding-bottom:17px; border-bottom:1px solid var(--line)}
+.status {font-size:13px; gap:7px; opacity:.8}
+.status:before {content:""; width:7px;height:7px;border-radius:50%;background:#9c99ae}
+.live:before {background:#16ad81}
+.welcome {text-align:center; padding:clamp(12px,8vh,100px) 0 18px;background:radial-gradient(ellipse closest-side,#a88bff19,transparent)}
+.welcome h1 {font-size:clamp(32px,4vw,48px);letter-spacing:-.05em;padding:10px 0 12px; line-height:1.1}
+.welcome p {opacity:.74;font-size:17px;line-height:1.55}
+.label {padding-bottom:10px;text-align:center; font-size:14px; font-weight:600;opacity:.75}
+[data-testid=stMain] [data-testid=stButton] button {border:1px solid var(--line);min-height:58px;box-shadow:0 3px 8px #5533aa08}
+[data-testid=stMain] [data-testid=stButton] button span {color:#9477f5}
+[data-testid=stMain] [data-testid=stButton] button:hover {background:#9875fb10;color:#8966eb;border-color:#9978ff}
+[data-testid=stChatInput] {border:1px solid #9978ff60;border-radius:20px;padding:7px;box-shadow:0 6px 24px #5031ac10}
+[data-testid=stChatMessage] {border-radius:18px;padding:1.1rem}
+[data-testid=stChatMessageAvatarAssistant] {background:#7452df;color:white}
+[data-testid=stChatMessageAvatarUser] {background:#42445a;color:white}
+@media(max-width:760px){
+ [data-testid=stMainBlockContainer], [data-testid=stBottomBlockContainer] {padding-inline:1rem}
+ .welcome {padding:0}.welcome svg {width:130px}.desktop {display:none}
+ .welcome p {font-size:15px}
+ [data-testid=stMain] [data-testid=stButton] button {min-height:42px}
+}
+
+[data-testid=stSidebar] [class*="st-key-open_"] button {justify-content:flex-start; text-align:left; min-height:36px; padding:6px 9px}
+[data-testid=stSidebar] [class*="st-key-open_"] button p {font-size:14px;overflow-wrap:anywhere}
+[data-testid=stSidebar] [class*="st-key-open_"] button[kind=primary] {background:#8262e926;border-color:#8262e94d;color:inherit}
+[data-testid=stSidebar] [class*="st-key-open_"] button:hover {background:#8262e91a}
+.brand {margin-bottom:12px}
