@@ -48,8 +48,12 @@ def conversations():
         else:
             chat["snapshots"] = []
             visible.append(chat)
-    return [dict(chat, title=settings.get(chat["id"], {}).get("title"))
-            for chat in visible if not settings.get(chat["id"], {}).get("deleted")]
+    entries = [
+        dict(chat, title=meta.get("title"), pinned=bool(meta.get("pinned")))
+        for chat in visible if not (meta := settings.get(chat["id"], {})).get("deleted")
+    ]
+    return sorted(entries, key=lambda chat: chat["pinned"], reverse=True)
+
 
 
 def save_chat(ident, urls, turns):

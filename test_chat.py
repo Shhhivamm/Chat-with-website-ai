@@ -69,7 +69,7 @@ class ChatTests(unittest.TestCase):
             self.assertEqual(save.call_count, 2)
             app.sidebar.button[1].click().run()
             self.assertFalse(app.session_state["history"])
-            app.button[0].click().run()
+            app.button(key="short_text").click().run()
             self.assertTrue(app.session_state["history"])
             app.text_area[0].input("https://example.net")
             app.sidebar.button[0].click().run()

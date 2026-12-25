@@ -1,0 +1,12 @@
+:root {color-scheme:light;--background-color:#fff;--secondary-background-color:#f5f2fc;--text-color:#252136;--primary-color:#6946db}
+[data-testid=stAppViewContainer], [data-testid=stHeader], [data-testid=stBottom] {background:#fff;color:#252136}
+[data-testid=stSidebar] {background:#f6f3fc;color:#252136}
+[data-testid=stApp] :is(textarea,input,button[kind=secondary],a[kind=secondary]) {background:#fff;color:#252136}
+[data-testid=stApp] :is(textarea,input):is(:disabled,:enabled),[data-testid=stApp] [data-baseweb=input] {color:#282338!important;-webkit-text-fill-color:#282338!important}
+[data-testid=stApp] :is(textarea,input)::placeholder {color:#716a86!important;-webkit-text-fill-color:#716a86!important;opacity:1!important}
+[data-testid=stApp] :is([data-testid=stChatInputSubmitButton], [data-baseweb=input] svg) {color:#81779a!important}
+[data-testid=stApp] :is([data-baseweb=input],[data-baseweb=textarea],[data-testid=stChatInput]) div {background-color:transparent!important}
+[data-testid=stApp] :is([data-baseweb=input],[data-baseweb=textarea]) {border-color:#cbc6df!important}
+[data-testid=stApp] [data-testid=stChatInput] [data-baseweb=textarea] {border:0!important}
+[data-testid=stPopoverBody] :is(div,input,button) {background-color:white;color:#252136}
+[data-testid=stPopoverBody] button:hover {background:#eee9ff}

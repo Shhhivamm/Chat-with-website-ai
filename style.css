@@ -48,3 +48,31 @@ button[kind=primaryFormSubmit]:hover {background:#5634c4}
 [data-testid=stSidebar] details [data-testid=stPopoverButton]:hover,
 [data-testid=stSidebar] details [data-testid=stPopoverButton]:focus-visible {opacity:1;background:#8062d526}
 [data-testid=stSidebar] details [data-testid=stPopoverButton] svg {display:none}
+[data-testid=stSidebar] [data-testid=stPopoverButton] {width:30px; justify-content:center}
+[data-testid=stSidebar] [data-testid=stPopoverButton] [data-testid=stMarkdownContainer] {font-size:0;width:0;overflow:hidden}
+[data-testid=stSidebar] [data-testid=stPopoverButton] [data-testid=stIconMaterial] {display:inline;font-size:20px}
+[data-testid=stSidebar] [data-testid=stPopoverButton] svg {display:none}
+.st-key-theme_switch {position:fixed;top:9px;right:117px;width:auto!important;z-index:1000}
+.st-key-theme_switch button {min-height:34px;padding:4px 10px;border-color:var(--line);font-size:13px}
+.theme-reveal {position:fixed;inset:0;pointer-events:none;z-index:999;animation:theme-spread .48s ease-out both}
+.from-dark {background:#161320}
+.from-light {background:#fff}
+@property --reveal-radius {syntax:"\3c length\3e ";inherits:false;initial-value:0px}
+.theme-reveal {mask-image:radial-gradient(circle at calc(100% - 170px) 26px,transparent var(--reveal-radius),#000 calc(var(--reveal-radius) + 3px))}
+@keyframes theme-spread {from {--reveal-radius:0px;opacity:.88} to {--reveal-radius:145vmax;opacity:.88}}
+@media(prefers-reduced-motion:reduce){.theme-reveal{display:none}}
+[data-testid=stApp], [data-testid=stBottomBlockContainer], [data-testid=stBottom]>div, [data-testid=stHeader], [data-testid=stPopoverBody] {background:var(--background-color)!important;color:var(--text-color)!important}
+[data-testid=stApp] :is([data-baseweb=input],[data-baseweb=base-input],[data-baseweb=textarea],[data-testid=stChatInput], [data-testid=stChatInput] textarea) {background:var(--secondary-background-color)!important;color:var(--text-color)!important}
+:is([data-testid=stApp],[data-testid=stPopoverBody]) :is(input,textarea)::placeholder {color:var(--text-color)!important;opacity:.56}
+[data-testid=stSidebar] [data-testid=stHorizontalBlock]:has([data-testid=stPopover]) {flex-wrap:nowrap;gap:2px}
+[data-testid=stSidebar] [data-testid=stColumn]:has([data-testid=stPopover]) {flex:0 0 34px;min-width:34px}
+[data-testid=stSidebar] [data-testid=stPopoverButton] {gap:0;overflow:hidden}
+[data-testid=stSidebar] [data-testid=stPopoverButton] p {display:none}
+[data-testid=stSidebar] [class*="st-key-open_"] button p {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:clamp(95px,12vw,165px)}
+[data-testid=stSidebar] [data-testid=stPopoverButton], [data-testid=stSidebar] button[kind=tertiary] {color:var(--text-color)!important}
+.st-key-theme_switch {z-index:99999999!important;position:fixed!important}
+[data-testid=stSidebar] [data-testid=stHorizontalBlock]:has([data-testid=stPopoverButton]) {display:grid;grid-template-columns:minmax(0,1fr) 32px;gap:0}
+[data-testid=stSidebar] [data-testid=stHorizontalBlock]:has([data-testid=stPopoverButton]) [data-testid=stColumn] {width:100%;min-width:0;overflow:hidden}
+[data-testid=stSidebar] [class*="st-key-open_"] button [data-testid=stMarkdownContainer] {overflow:hidden;min-width:0}
+[data-testid=stSidebar] [data-testid=stPopoverButton] {background:transparent!important;opacity:1!important}
+[data-testid=stApp] [data-testid=stMain] button[kind=secondary] {border:1px solid #998bbb55}

@@ -29,7 +29,24 @@ state.setdefault("urls", ())
 state.setdefault("history", [])
 state.setdefault("chat_id", uuid4().hex)
 
-st.html(Path(__file__).with_name("style.css"))
+
+
+
+def toggle_theme():
+    state.dark_theme = not state.get("dark_theme", False)
+    state.animate_theme = True
+
+
+dark = state.get("dark_theme", False)
+st.button("Light theme" if dark else "Dark theme", key="theme_switch",
+          icon=":material/light_mode:" if dark else ":material/dark_mode:", on_click=toggle_theme)
+theme_file = "dark.css" if dark else "light.css"
+styles = "\n".join(Path(__file__).with_name(name).read_text(encoding="utf-8-sig")
+                   for name in ("style.css", theme_file))
+st.markdown(f"<style>{styles}</style>", unsafe_allow_html=True)
+if state.pop("animate_theme", False):
+    previous_theme = "from-light" if dark else "from-dark"
+    st.html(f'<div class="theme-reveal {previous_theme}" aria-hidden="true"></div>')
 
 
 def select_example(url):
@@ -101,10 +118,16 @@ def chat_list():
         active = ident == state.chat_id
         item, menu = st.columns([5, 1], gap="small", vertical_alignment="center")
         item.button(title[:36] + ("…" if len(title) > 36 else ""), key="open_" + ident,
+                    icon=":material/push_pin:" if chat["pinned"] else None,
                     type="primary" if active else "tertiary", on_click=open_chat,
                     args=(chat,), use_container_width=True, help=title)
-        with menu.popover("⋯", help=f"Options for {title}"):
-            with st.form("rename_" + ident):
+        with menu.popover("Options", icon=":material/more_horiz:", help=f"Options for {title}"):
+            if st.button("Unpin chat" if chat["pinned"] else "Pin chat",
+                         key="pin_" + ident, icon=":material/push_pin:",
+                         type="tertiary", use_container_width=True):
+                update_chat(ident, pinned=not chat["pinned"])
+                st.rerun()
+            with st.form("rename_" + ident, border=False):
                 new_title = st.text_input("Chat name", value=title, max_chars=100)
                 if st.form_submit_button("Rename"):
                     if new_title.strip():
@@ -137,7 +160,6 @@ def show_turn(turn):
 
 with st.sidebar:
     brand()
-    dark = st.toggle("Dark theme", key="dark_theme")
     st.markdown("#### Sources")
     st.caption("Paste one public page URL per line.")
     with st.form("pages"):
@@ -222,7 +244,7 @@ else:
     elif "index" not in state:
         st.caption("Your next question will refresh the saved pages.")
     for col, (label, icon, prompt) in zip(st.columns(3) if count else [], prompts):
-        if col.button(label, icon=f":material/{icon}:", use_container_width=True):
+        if col.button(label, key=icon, icon=f":material/{icon}:", use_container_width=True):
             action = prompt
     for turn in state.history:
         with st.chat_message("user"):
@@ -256,8 +278,3 @@ if query and query.strip():
 with history_panel:
     chat_list()
 
-st.html(Path(__file__).with_name("dark.css") if dark else """
-<style>
-:root {color-scheme:light; --background-color:#fff; --secondary-background-color:#f5f2fc; --text-color:#252136}
-</style>
-""")
