@@ -1,3 +1,5 @@
+import html
+import streamlit.components.v1 as components
 from chat_store import conversations, save_chat, update_chat, delete_chat
 import asyncio
 import os
@@ -173,7 +175,46 @@ def chat_list():
         st.caption("No matching conversations.")
 
 
-def show_turn(turn):
+def persist():
+    if state.get("snapshot"):
+        state.chat_id = uuid4().hex
+        state.snapshot = False
+    try:
+        save_chat(state.chat_id, state.urls, state.history)
+    except OSError:
+        state.save_warning = True
+
+
+def rate(position, vote):
+    turn = state.history[position]
+    turn["feedback"] = None if turn.get("feedback") == vote else vote
+    persist()
+
+
+def copy_button(answer):
+    components.html("""
+    <style>body{margin:0}button{cursor:pointer;border:0;background:transparent;color:#8871df;
+    font:600 14px system-ui;height:42px;padding:0 5px}button:hover{background:#9274ed20}</style>
+    <button onclick="copyAnswer(this)">Copy</button>
+    <textarea hidden>""" + html.escape(answer) + """</textarea>
+    <script>
+    async function copyAnswer(button) {
+      const field = document.querySelector('textarea');
+      try {
+        await navigator.clipboard.writeText(field.value);
+        button.innerText = 'Copied';
+      } catch {
+        field.hidden = false;
+        field.select();
+        button.innerText = document.execCommand('copy') ? 'Copied' : 'Failed';
+        field.hidden = true;
+      }
+      setTimeout(() => button.innerText = 'Copy', 1600);
+    }
+    </script>""", height=44)
+
+
+def show_turn(turn, position):
     with st.chat_message("assistant", avatar=":material/auto_awesome:"):
         st.markdown(turn["answer"])
         if turn["sources"]:
@@ -181,6 +222,19 @@ def show_turn(turn):
                 for i, source in enumerate(turn["sources"], 1):
                     st.link_button(f"[{i}] Open original page", source["url"], help=source["url"])
                     st.text(source["excerpt"])
+
+
+        ident = f"{state.chat_id}_{position}"
+        with st.container(key="controls_" + ident):
+            copy, retry, up, down = st.columns([1, 2, 1, 1])
+            with copy:
+                copy_button(turn["answer"])
+            retry.button("Regenerate", icon=":material/refresh:", key="retry_" + ident,
+                         disabled=not state.urls, on_click=state.update, args=({"retry": position},))
+            for column, vote, label in [(up, "up", "Helpful"), (down, "down", "Unhelpful")]:
+                column.button(":material/thumb_" + vote + ":", key=vote + ident, help=label,
+                              type="primary" if turn.get("feedback") == vote else "tertiary",
+                              on_click=rate, args=(position, vote))
 
 
 with st.sidebar:
@@ -271,34 +325,53 @@ else:
     for col, (label, icon, prompt) in zip(st.columns(3) if count else [], prompts):
         if col.button(label, key=icon, icon=f":material/{icon}:", use_container_width=True):
             action = prompt
-    for turn in state.history:
-        with st.chat_message("user"):
-            st.markdown(turn["question"])
-        show_turn(turn)
+
+retry = state.pop("retry", None)
+if state.pop("save_warning", False):
+    st.warning("Changes are available in this session but couldn't be saved locally.")
+for position, turn in enumerate(state.history):
+    with st.chat_message("user"):
+        st.markdown(turn["question"])
+    if retry == position:
+        replacement = st.empty()
+    else:
+        show_turn(turn, position)
+
+if state.history and count and retry is None:
+    for i, question in enumerate(state.history[-1].get("questions", [])):
+        if st.button(question, key=f"follow_{state.chat_id}_{len(state.history)}_{i}",
+                     icon=":material/arrow_outward:", type="tertiary"):
+            action = question
 
 query = st.chat_input("Ask WebMind AI about your sources…" if count else "Load a website to start chatting",
                       disabled=not count)
-query = action or query
+query = state.history[retry]["question"] if retry is not None else action or query
 if query and query.strip():
-    with st.chat_message("user"):
-        st.markdown(query)
+    if retry is None:
+        with st.chat_message("user"):
+            st.markdown(query)
+        replacement = st.empty()
     try:
-        with st.spinner("Finding supporting passages…"):
+        with replacement.container(), st.chat_message("assistant", avatar=":material/auto_awesome:"):
+            output = st.empty()
+            output.caption("Finding supporting passages…")
             if "index" not in state:
                 state.index = build_index(state.urls, key)
-            turn = ask(state.index, chat_model(key), state.history, query.strip())
+            result = ask(state.index, chat_model(key), state.history[:retry], query.strip(),
+                         preview=output.markdown)
     except Exception:
+        replacement.empty()
+        if retry is not None:
+            with replacement.container():
+                show_turn(state.history[retry], retry)
         st.error("Couldn't generate a cited answer. Retry your question or check Gemini access and quota.")
     else:
-        state.history.append(turn)
-        show_turn(turn)
-        try:
-            if state.get("snapshot"):
-                state.chat_id = uuid4().hex
-                state.snapshot = False
-            save_chat(state.chat_id, state.urls, state.history)
-        except OSError:
-            st.warning("Chat is available in this session but couldn't be saved locally.")
+        if retry is None:
+            state.history.append(result)
+        else:
+            state.history[retry] = result
+        persist()
+        st.rerun()
 
 with history_panel:
     chat_list()

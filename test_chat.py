@@ -54,7 +54,8 @@ class ChatTests(unittest.TestCase):
     @patch("pathlib.Path.write_text")
     def test_chat(self, save):
         answer = Mock(content='[{"text":"Python","sources":[2]}]')
-        self.model.invoke.side_effect = [answer, Mock(content="Python history"), answer, answer]
+        self.model.stream.return_value = [answer]
+        self.model.invoke.return_value = Mock(content="Python history")
         with patch("research.build_index", return_value=self.index), patch("research.chat_model", return_value=self.model):
             app = AppTest.from_file("app.py", default_timeout=30).run()
             self.assertTrue(app.chat_input[0].disabled)
@@ -100,6 +101,7 @@ class ChatTests(unittest.TestCase):
             self.assertEqual(app.text_area[0].value, "https://example.org")
             build.assert_not_called()
             self.model.invoke.side_effect = [Mock(content="query"), Mock(content="[]")]
+            self.model.stream.return_value = [Mock(content="[]")]
             app.chat_input[0].set_value("More?").run()
             build.assert_called_once()
             self.assertFalse(app.exception)
