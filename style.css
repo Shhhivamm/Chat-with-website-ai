@@ -41,3 +41,10 @@ button[kind=primaryFormSubmit]:hover {background:#5634c4}
 [data-testid=stSidebar] [class*="st-key-open_"] button[kind=primary] {background:#8262e926;border-color:#8262e94d;color:inherit}
 [data-testid=stSidebar] [class*="st-key-open_"] button:hover {background:#8262e91a}
 .brand {margin-bottom:12px}
+[data-testid=stSidebar] details {border:0}
+[data-testid=stSidebar] [class*="st-key-open_"] button {min-height:32px; padding:3px 8px}
+[data-testid=stSidebar] [class*="st-key-open_"] button[kind=primary] {color:var(--text-color);border-color:transparent}
+[data-testid=stSidebar] details [data-testid=stPopoverButton] {min-height:30px;padding:0 6px;background:transparent;border:0;box-shadow:none;opacity:.58}
+[data-testid=stSidebar] details [data-testid=stPopoverButton]:hover,
+[data-testid=stSidebar] details [data-testid=stPopoverButton]:focus-visible {opacity:1;background:#8062d526}
+[data-testid=stSidebar] details [data-testid=stPopoverButton] svg {display:none}

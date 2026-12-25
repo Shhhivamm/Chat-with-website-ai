@@ -1,5 +1,4 @@
-from datetime import date
-from chat_store import conversations, save_chat, update_chat
+from chat_store import conversations, save_chat, update_chat, delete_chat
 import asyncio
 import os
 from pathlib import Path
@@ -81,25 +80,19 @@ def open_chat(chat):
 
 
 def chat_list():
-    st.markdown("#### Chat history")
     chats = conversations()
     if not chats:
         st.caption("Your conversations will appear here.")
         return
     search = st.text_input("Search chats", placeholder="Search chats", label_visibility="collapsed",
                            icon=":material/search:").strip().casefold()
-    group = None
+    found = False
     for chat in chats:
         turns = chat["history"]
         if search and search not in (chat["title"] or "").casefold() and not any(search in t["question"].casefold() or search in t["answer"].casefold()
                               for t in turns):
             continue
-        age = (date.today() - chat["date"].date()).days
-        heading = ("Today" if age == 0 else "Yesterday" if age == 1 else
-                   "Previous 7 days" if age < 7 else chat["date"].strftime("%B %Y"))
-        if heading != group:
-            st.caption(heading)
-            group = heading
+        found = True
         title = " ".join(turns[0]["question"].split()) or "Untitled chat"
         if title.startswith("Summarize the main ideas") and chat["urls"]:
             title = "Summary · " + urlsplit(chat["urls"][0]).hostname
@@ -120,11 +113,15 @@ def chat_list():
                     st.error("Enter a chat name.")
             if st.checkbox("Confirm deletion", key="confirm_" + ident):
                 if st.button("Delete chat", key="delete_" + ident):
-                    update_chat(ident, deleted=True)
+                    try:
+                        delete_chat(chat)
+                    except OSError:
+                        st.error("Could not finish deleting this chat. Try again.")
+                        return
                     if active:
                         reset_chat()
                     st.rerun()
-    if group is None:
+    if not found:
         st.caption("No matching conversations.")
 
 
@@ -140,6 +137,7 @@ def show_turn(turn):
 
 with st.sidebar:
     brand()
+    dark = st.toggle("Dark theme", key="dark_theme")
     st.markdown("#### Sources")
     st.caption("Paste one public page URL per line.")
     with st.form("pages"):
@@ -189,7 +187,7 @@ with st.sidebar:
             st.link_button((urlsplit(url).hostname + urlsplit(url).path.rstrip("/"))[:35], url, help=url, use_container_width=True)
     st.button("New chat", icon=":material/edit_square:", on_click=reset_chat,
                   use_container_width=True)
-    history_panel = st.container()
+    history_panel = st.expander("Recents", expanded=True)
     st.divider()
     with st.expander("About WebMind AI", icon=":material/info:"):
         st.caption("Gemini uses the last five exchanges for context. Pages and questions are sent to Google. Chats are saved locally. Change the theme in Settings.")
@@ -257,3 +255,9 @@ if query and query.strip():
 
 with history_panel:
     chat_list()
+
+st.html(Path(__file__).with_name("dark.css") if dark else """
+<style>
+:root {color-scheme:light; --background-color:#fff; --secondary-background-color:#f5f2fc; --text-color:#252136}
+</style>
+""")

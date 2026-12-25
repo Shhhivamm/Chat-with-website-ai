@@ -41,10 +41,13 @@ def conversations():
     visible = []
     for chat in sorted(chats, key=lambda c: c["date"], reverse=True):
         turns = chat["history"]
-        if chat["legacy"] and any(c["legacy"] and c["history"][:len(turns)] == turns
-                                  for c in visible):
-            continue
-        visible.append(chat)
+        parent = next((c for c in visible if chat["legacy"] and c["legacy"]
+                       and c["history"][:len(turns)] == turns), None)
+        if parent:
+            parent["snapshots"].append(chat["id"])
+        else:
+            chat["snapshots"] = []
+            visible.append(chat)
     return [dict(chat, title=settings.get(chat["id"], {}).get("title"))
             for chat in visible if not settings.get(chat["id"], {}).get("deleted")]
 
@@ -66,6 +69,20 @@ def chat_settings():
 def update_chat(ident, **changes):
     settings = chat_settings()
     settings.setdefault(ident, {}).update(changes)
+    write_settings(settings)
+
+
+def write_settings(settings):
     pending = FOLDER / "settings.tmp"
     pending.write_text(json.dumps(settings, ensure_ascii=False), encoding="utf-8")
     pending.replace(FOLDER / "settings.json")
+
+
+def delete_chat(chat):
+    identifiers = [*chat["snapshots"], chat["id"]]
+    for ident in identifiers:
+        (FOLDER / f"chat_{ident}.json").unlink(missing_ok=True)
+    settings = chat_settings()
+    for ident in identifiers:
+        settings.pop(ident, None)
+    write_settings(settings)
