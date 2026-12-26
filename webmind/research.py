@@ -23,7 +23,7 @@ def parse_urls(raw):
     return urls
 
 
-INDEX_DIR = Path(__file__).with_name(".webmind")
+INDEX_DIR = Path(__file__).resolve().parents[1] / ".webmind"
 _index_lock = Lock()
 
 
@@ -145,7 +145,8 @@ def ask(index, model, history, question, preview=None):
             number = used.setdefault(i, len(used) + 1)
             markers.append(f"[{number}]")
         lines.append(paragraph["text"].strip() + " " + " ".join(markers))
-    sources = [{"url": docs[i-1].metadata["source"], "excerpt": passages[i]} for i in used]
+    sources = [{"url": docs[i-1].metadata["source"], "title": docs[i-1].metadata.get("title", ""),
+                "excerpt": passages[i]} for i in used]
     return {"question": question, "answer": "\n\n".join(lines) or
             "I couldn't find enough information in the retrieved passages to answer that.",
             "sources": sources, "questions": list(dict.fromkeys(

@@ -99,7 +99,8 @@ def crawl(seed, limit=5, depth=2, progress=None):
             content = soup.find("main") or soup.find("article") or soup
             text = content.get_text("\n", strip=True)
             if text:
-                pages[url] = Document(page_content=text, metadata={"source": url})
+                title = soup.title.get_text(" ", strip=True) if soup.title else ""
+                pages[url] = Document(page_content=text, metadata={"source": url, "title": title})
             else:
                 skipped += 1
             if level < depth:

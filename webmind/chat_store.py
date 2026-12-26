@@ -3,9 +3,9 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from research import parse_urls
+from webmind.research import parse_urls
 
-FOLDER = Path(__file__).with_name("chat_logs")
+FOLDER = Path(__file__).resolve().parents[1] / "chat_logs"
 
 
 def conversations():
