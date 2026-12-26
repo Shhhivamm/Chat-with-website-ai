@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from webmind.research import parse_urls
+from webmind import accounts as db
 
 FOLDER = Path(__file__).resolve().parents[1] / "chat_logs"
 
@@ -32,7 +33,12 @@ def conversation_title(turn):
 def conversations():
     chats = []
     settings = chat_settings()
-    for path in FOLDER.glob("chat_*.json"):
+    if db.owner.get():
+        rows = db.connection.get().execute(db.chats.select().where(db.chats.c.owner == db.owner.get()))
+        for row in rows:
+            chats.append(dict(id=row.id, date=datetime.fromtimestamp(row.updated), legacy=False,
+                              history=row.data["turns"], urls=tuple(row.data["urls"])))
+    for path in ([] if db.owner.get() else FOLDER.glob("chat_*.json")):
         try:
             data = json.loads(path.read_bytes())
             turns = data["turns"] if isinstance(data, dict) else data
@@ -78,6 +84,8 @@ def conversations():
 
 
 def save_chat(ident, urls, turns):
+    if db.owner.get():
+        return db.save(ident, urls, turns)
     FOLDER.mkdir(exist_ok=True)
     path = FOLDER / f"chat_{ident}.json"
     path.write_text(json.dumps(dict(urls=urls, turns=turns), ensure_ascii=False, indent=2),
@@ -85,6 +93,9 @@ def save_chat(ident, urls, turns):
 
 
 def chat_settings():
+    if db.owner.get():
+        return db.connection.get().execute(db.select(db.users.c.settings).where(
+            db.users.c.id == db.owner.get())).scalar_one()
     try:
         return json.loads((FOLDER / "settings.json").read_bytes())
     except FileNotFoundError:
@@ -98,6 +109,10 @@ def update_chat(ident, **changes):
 
 
 def write_settings(settings):
+    if db.owner.get():
+        db.connection.get().execute(db.users.update().where(db.users.c.id == db.owner.get())
+                                    .values(settings=settings))
+        return
     FOLDER.mkdir(exist_ok=True)
     pending = FOLDER / "settings.tmp"
     pending.write_text(json.dumps(settings, ensure_ascii=False), encoding="utf-8")
@@ -107,7 +122,11 @@ def write_settings(settings):
 def delete_chat(chat):
     identifiers = [*chat["snapshots"], chat["id"]]
     for ident in identifiers:
-        (FOLDER / f"chat_{ident}.json").unlink(missing_ok=True)
+        if db.owner.get():
+            db.connection.get().execute(db.chats.delete().where(
+                db.chats.c.owner == db.owner.get(), db.chats.c.id == ident))
+        else:
+            (FOLDER / f"chat_{ident}.json").unlink(missing_ok=True)
     settings = chat_settings()
     for ident in identifiers:
         settings.pop(ident, None)

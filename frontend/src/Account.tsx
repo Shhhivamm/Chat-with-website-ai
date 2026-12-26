@@ -1,0 +1,214 @@
+import { useEffect, useRef, useState } from "react";
+import { Cloud, HardDrive, LogIn, LogOut, UserRound, X } from "lucide-react";
+import { request, setIdentity } from "./api";
+
+type Profile = {
+  user: { id: string; name: string; email: string } | null;
+  required: boolean;
+  cloud: boolean;
+};
+export function AccountGate({
+  children,
+}: {
+  children: (profile: Profile) => React.ReactNode;
+}) {
+  const [profile, setProfile] = useState<Profile>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    request("account")
+      .then((r) => r.json())
+      .then((p: Profile) => {
+        setIdentity(p.user?.id || "local");
+        setProfile(p);
+      })
+      .catch(() => setFailed(true));
+    function changed(e: StorageEvent) {
+      if (e.key === "webmind.session") location.reload();
+    }
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, []);
+  if (!profile)
+    return (
+      <div className="app dark accountGate">
+        {failed ? (
+          <button onClick={() => location.reload()}>
+            Connection failed. Retry
+          </button>
+        ) : (
+          "Opening WebMind AI…"
+        )}
+      </div>
+    );
+  if (profile.required && !profile.user)
+    return (
+      <div className="app dark accountGate">
+        <AccountForm profile={profile} />
+      </div>
+    );
+  return children(profile);
+}
+
+function sessionChanged() {
+  localStorage.setItem("webmind.session", String(Date.now()));
+  location.reload();
+}
+
+function AccountForm({
+  profile,
+  close,
+}: {
+  profile: Profile;
+  close?: () => void;
+}) {
+  const [register, setRegister] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const data = Object.fromEntries(new FormData(e.currentTarget));
+      await request(
+        "account/" + (register ? "register" : "login"),
+        "POST",
+        data,
+      );
+      sessionChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Sign-in failed.");
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="accountForm" onSubmit={submit}>
+      {close && (
+        <button type="button" aria-label="Close" onClick={close}>
+          <X />
+        </button>
+      )}
+      <h2>{register ? "Create your account" : "Sign in to WebMind AI"}</h2>
+      <p>
+        {profile.cloud
+          ? "Access your saved research across devices."
+          : "This account stores research on this server. Your local workspace stays separate."}
+      </p>
+      {register && (
+        <label>
+          Display name
+          <input name="name" autoComplete="name" maxLength={60} required />
+        </label>
+      )}
+      <label>
+        Email
+        <input
+          name="email"
+          type="email"
+          autoComplete="email"
+          maxLength={254}
+          required
+        />
+      </label>
+      <label>
+        Password
+        <input
+          name="password"
+          type="password"
+          placeholder="At least 10 characters"
+          minLength={10}
+          maxLength={256}
+          autoComplete={register ? "new-password" : "current-password"}
+          required
+        />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <button className="primary wide" disabled={busy}>
+        {busy ? "Please wait…" : register ? "Create account" : "Sign in"}
+      </button>
+      <button
+        type="button"
+        className="wide"
+        disabled={busy}
+        onClick={() => {
+          setRegister(!register);
+          setError("");
+        }}
+      >
+        {register ? "Already registered? Sign in" : "Create an account"}
+      </button>
+    </form>
+  );
+}
+
+export function AccountMenu({
+  profile,
+  busy,
+}: {
+  profile: Profile;
+  busy: boolean;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [error, setError] = useState("");
+  const { user, cloud } = profile;
+  return (
+    <>
+      <button
+        className="accountButton"
+        disabled={busy}
+        onClick={() => dialog.current?.showModal()}
+      >
+        {user ? <UserRound /> : <LogIn />}
+        <span>
+          {user?.name || "Sign in"}
+          <small>
+            {cloud
+              ? "Cloud storage"
+              : user
+                ? "Account on this server"
+                : "Local workspace"}
+          </small>
+        </span>
+        {cloud ? <Cloud /> : <HardDrive />}
+      </button>
+      <dialog ref={dialog} className="accountDialog">
+        {user ? (
+          <>
+            <button aria-label="Close" onClick={() => dialog.current?.close()}>
+              <X />
+            </button>
+            <h2>{user.name}</h2>
+            <p>{user.email}</p>
+            <p>
+              {cloud
+                ? "Chats and projects sync through PostgreSQL."
+                : "Your research is saved in this server’s local database."}
+            </p>
+            {error && <p role="alert">{error}</p>}
+            <button
+              className="outline wide"
+              onClick={async () => {
+                try {
+                  await request("account/logout", "POST");
+                  sessionChanged();
+                } catch {
+                  setError("Sign-out failed. Try again.");
+                }
+              }}
+            >
+              <LogOut />
+              Sign out
+            </button>
+          </>
+        ) : (
+          <AccountForm
+            profile={profile}
+            close={() => dialog.current?.close()}
+          />
+        )}
+      </dialog>
+    </>
+  );
+}
+
+export type { Profile };

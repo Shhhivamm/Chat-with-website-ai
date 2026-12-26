@@ -1114,3 +1114,60 @@ footer .language {
 .rail fieldset {
   padding-bottom: 230px;
 }
+.accountGate {
+  align-items: center;
+  justify-content: center;
+}
+.accountForm {
+  width: 100%;
+  max-width: 390px;
+  padding: 10px;
+}
+.accountGate .accountForm {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 24px;
+}
+.accountForm label {
+  display: block;
+  margin: 15px 0;
+}
+.accountForm input {
+  margin: 6px 0 0;
+  display: block;
+  width: 100%;
+}
+.accountButton {
+  justify-content: flex-start;
+  text-align: left;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding: 12px 6px;
+}
+.accountButton span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.accountButton small {
+  display: block;
+  font-size: 11px;
+}
+.accountButton svg {
+  color: var(--accent);
+}
+.accountDialog [aria-label="Close"] {
+  float: right;
+}
+.accountDialog h2 {
+  margin: 6px 0;
+}
+.accountDialog {
+  padding: 18px;
+  max-height: 92dvh;
+}
+.rail:has(.accountButton) .settings {
+  bottom: 125px;
+}

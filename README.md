@@ -63,6 +63,24 @@ The optional variables `GEMINI_MODEL` and `EMBEDDING_MODEL` override the default
 
 Open [WebMind AI](http://127.0.0.1:8000). FastAPI serves both the compiled frontend and the API. Press **Ctrl+C** in the terminal to stop the server.
 
+## Accounts and storage
+
+Select **Sign in** at the bottom of the sidebar and choose **Create an account**. Enter a display name, email and password of at least 10 characters. Open your account menu to sign out. Sessions last up to 14 days.
+
+By default, signed-in libraries use SQLite in `webmind-accounts.sqlite3`. Each account has its own chats, workspace names, saved URLs, titles, pins and ratings. Signed-out visitors on this local server see the shared, pre-existing `chat_logs/` workspace. Signing up starts a separate library. Use `WEBMIND_REQUIRE_LOGIN=1` to hide the shared workspace and require an account.
+
+The browser reloads account data when it regains focus and every minute while visible and idle. The server keeps page indexes on its own disk and uses the same Gemini API key for all accounts.
+
+### Optional PostgreSQL storage
+
+Set `WEBMIND_DATABASE_URL` in the server’s .env to a PostgreSQL connection URL from a private database, then restart FastAPI. Use a database user with permission to create the three application tables. For example:
+
+```dotenv
+WEBMIND_DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require
+```
+
+PostgreSQL mode requires login. Switching databases selects a separate account store. Existing SQLite accounts and files stay on the original machine. Every client must reach the same API or a server configured with the same database. For HTTPS deployments set `WEBMIND_SECURE_COOKIES=1`. The default launch command listens only on the local machine.
+
 ## Try a comparison
 
 1. Paste these URLs into **Website sources**, one per line, with **Deep crawl** turned off.
@@ -130,4 +148,4 @@ Use the folder button in the sidebar to create a workspace. Existing conversatio
 - Choose **Move chat** from a conversation’s menu to move it and copy its source links to another workspace.
 - Removing a saved link preserves the original conversation and citations. Removing a workspace moves its chats and saved links to General.
 
-Workspaces organize local research. They share the underlying page index, and each chat retrieves evidence from its selected URLs. Workspace membership and saved links live in `chat_logs/settings.json`.
+Workspaces organize local research. They share the underlying page index, and each chat retrieves evidence from its selected URLs. For the signed-out local workspace, membership and saved links live in `chat_logs/settings.json`.

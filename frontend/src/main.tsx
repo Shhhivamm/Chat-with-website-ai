@@ -1,3 +1,4 @@
+import { AccountGate, type Profile } from "./Account";
 import {
   ProjectDialog,
   ProjectPicker,
@@ -289,7 +290,10 @@ function ChatComposer({
     </footer>
   );
 }
-function App() {
+function App({ profile }: { profile: Profile }) {
+  const projectKey = profile.user
+    ? "webmind.project." + profile.user.id
+    : "webmind.project";
   const [language, setLanguage] = useState(
     () => localStorage.getItem("webmind.language") || "auto",
   );
@@ -298,7 +302,7 @@ function App() {
   }, [language]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState(
-    () => localStorage.getItem("webmind.project") || "general",
+    () => localStorage.getItem(projectKey) || "general",
   );
   const [projectAction, setProjectAction] = useState<ProjectAction>();
   const current = projects.find((p) => p.id === projectId) || projects[0];
@@ -347,7 +351,7 @@ function App() {
   function switchProject(next: string) {
     select();
     setProjectId(next);
-    localStorage.setItem("webmind.project", next);
+    localStorage.setItem(projectKey, next);
     setSearch("");
     setUrls([]);
     setRaw("");
@@ -363,6 +367,19 @@ function App() {
   useEffect(() => {
     sync().catch((e) => setError(e.message));
   }, []);
+  useEffect(() => {
+    if (!profile.user || busy || modal || projectAction) return;
+    function refresh() {
+      if (document.visibilityState === "visible")
+        sync().catch((e) => setError(friendlyError(e)));
+    }
+    window.addEventListener("focus", refresh);
+    const timer = setInterval(refresh, 60000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      clearInterval(timer);
+    };
+  }, [profile.user, busy, modal, projectAction]);
   useEffect(() => {
     if (modal) dialog.current?.showModal();
   }, [modal]);
@@ -562,6 +579,7 @@ function App() {
     >
       {sidebar && <div className="shade" onClick={() => setSidebar(false)} />}
       <Sidebar
+        profile={profile}
         visible={sidebar}
         close={() => setSidebar(false)}
         dark={dark}
@@ -807,4 +825,6 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <AccountGate>{(profile) => <App profile={profile} />}</AccountGate>,
+);

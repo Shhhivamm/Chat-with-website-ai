@@ -27,12 +27,18 @@ type Message = {
   skipped?: number;
   notice?: string;
 };
+let identity = "";
+export function setIdentity(id: string) {
+  identity = id;
+}
+
 export async function request(path: string, method = "GET", data?: unknown) {
   const r = await fetch("/api/" + path, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-WebMind-User": identity },
     body: JSON.stringify(data),
   });
+  if (r.status === 401 && !path.startsWith("account")) location.reload();
   if (!r.ok) {
     const e = await r.json().catch(() => ({}));
     throw Error(typeof e.detail === "string" ? e.detail : "Request failed");

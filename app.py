@@ -4,7 +4,8 @@ import json
 import os
 from pathlib import Path
 from queue import Queue
-from threading import Lock, Thread
+from threading import Thread
+from contextvars import copy_context
 from uuid import uuid4
 
 from dotenv import dotenv_values, load_dotenv
@@ -14,7 +15,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from webmind import chat_store as store
+load_dotenv(Path(__file__).resolve().parent / ".env")
+from webmind import accounts, chat_store as store
 from webmind.comparison import compare
 from webmind.languages import Language
 from webmind.exports import download
@@ -22,10 +24,12 @@ from webmind.crawler import CrawlError, crawl
 from webmind.research import ask, build_index, chat_model, parse_urls
 
 ROOT = Path(__file__).resolve().parent
-load_dotenv(ROOT / ".env")
+
 app = FastAPI(title="WebMind AI")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
-lock = Lock()
+app.middleware("http")(accounts.authenticate)
+app.include_router(accounts.router)
+accounts.metadata.create_all(accounts.engine)
 
 
 def key():
@@ -44,13 +48,13 @@ def find(ident):
 
 @app.get("/api/chats")
 def chats():
-    with lock:
+    with accounts.transaction():
         return store.conversations()
 
 
 @app.get("/api/chats/{ident}/export/{fmt}")
 def export_chat(ident: str, fmt: str):
-    with lock:
+    with accounts.transaction():
         chat = find(ident)
     return download(chat, fmt)
 
@@ -78,14 +82,14 @@ def unique_name(settings, name, current=None):
 
 @app.get("/api/workspaces")
 def projects():
-    with lock:
+    with accounts.transaction():
         projects = store.workspace_settings()["_workspaces"]
         return [dict(id=ident, **project) for ident, project in projects.items()]
 
 
 @app.post("/api/workspaces")
 def create_workspace(data: ProjectName):
-    with lock:
+    with accounts.transaction():
         settings = store.workspace_settings()
         ident = uuid4().hex
         settings["_workspaces"][ident] = dict(name=unique_name(settings, data.name), urls=[])
@@ -95,7 +99,7 @@ def create_workspace(data: ProjectName):
 
 @app.patch("/api/workspaces/{ident}")
 def rename_workspace(ident: str, data: ProjectName):
-    with lock:
+    with accounts.transaction():
         settings = store.workspace_settings()
         workspace(settings, ident)["name"] = unique_name(settings, data.name, ident)
         store.write_settings(settings)
@@ -105,7 +109,7 @@ def rename_workspace(ident: str, data: ProjectName):
 def remove_workspace(ident: str):
     if ident == "general":
         raise HTTPException(400, "Keep the default workspace.")
-    with lock:
+    with accounts.transaction():
         settings = store.workspace_settings()
         project = workspace(settings, ident)
         store.add_sources(workspace(settings, "general"), project["urls"])
@@ -122,7 +126,7 @@ class SavedSource(BaseModel):
 
 @app.delete("/api/workspaces/{ident}/sources")
 def forget_source(ident: str, data: SavedSource):
-    with lock:
+    with accounts.transaction():
         settings = store.workspace_settings()
         project = workspace(settings, ident)
         project["urls"] = [u for u in project["urls"] if u != data.url]
@@ -139,7 +143,7 @@ class Changes(BaseModel):
 
 @app.patch("/api/chats/{ident}")
 def change(ident: str, data: Changes):
-    with lock:
+    with accounts.transaction():
         chat = find(ident)
         if data.workspace is not None:
             settings = store.workspace_settings()
@@ -158,7 +162,7 @@ def change(ident: str, data: Changes):
 
 @app.delete("/api/chats/{ident}")
 def remove(ident: str):
-    with lock:
+    with accounts.transaction():
         store.delete_chat(find(ident))
 
 
@@ -214,14 +218,14 @@ def stream(work):
             loop.close()
             events.put(None)
 
-    Thread(target=run, daemon=True).start()
+    Thread(target=copy_context().run, args=(run,), daemon=True).start()
     return StreamingResponse(iter(events.get, None), media_type="application/x-ndjson")
 
 
 @app.post("/api/pages")
 def pages(data: Pages):
     seeds, token = data.validated(), key()
-    with lock:
+    with accounts.transaction():
         workspace(store.workspace_settings(), data.workspace)
 
     def work(emit):
@@ -234,7 +238,7 @@ def pages(data: Pages):
         index = build_index(urls, token, refresh=data.refresh, pages=documents, check_now=True)
         if index.notice:
             emit(notice=index.notice)
-        with lock:
+        with accounts.transaction():
             settings = store.workspace_settings()
             store.add_sources(workspace(settings, data.workspace), urls)
             store.write_settings(settings)
@@ -243,12 +247,12 @@ def pages(data: Pages):
     return stream(work)
 
 
-generations: dict[str, asyncio.Task] = {}
+generations: dict[tuple[str | None, str], asyncio.Task] = {}
 
 
 @app.post("/api/generations/{generation}/stop")
 async def stop_generation(generation: str):
-    task = generations.get(generation)
+    task = generations.get((accounts.owner.get(), generation))
     return {"stopped": bool(task and task.cancel())}
 
 
@@ -266,7 +270,7 @@ def open_index(urls, token):
 @app.post("/api/ask")
 def answer(data: Question):
     urls, token = data.validated(), key()
-    with lock:
+    with accounts.transaction():
         workspace(store.workspace_settings(), data.workspace)
         chat = find(data.ident) if data.ident else None
         if chat and chat["workspace"] != data.workspace:
@@ -297,7 +301,7 @@ def answer(data: Question):
     async def body():
         events = asyncio.Queue()
         task = asyncio.create_task(generate(events))
-        generations[generation] = task
+        generations[accounts.owner.get(), generation] = task
         task.add_done_callback(lambda _: events.put_nowait(None))
         try:
             while (event := await events.get()) is not None:
@@ -313,13 +317,13 @@ def answer(data: Question):
                        else f"Request failed ({type(error).__name__}). Check the pages and Gemini settings.")
             yield json.dumps({"error": message}) + "\n"
         finally:
-            generations.pop(generation, None)
+            generations.pop((accounts.owner.get(), generation), None)
             task.cancel()
             if task.done() and not task.cancelled():
                 task.exception()
 
     def commit(result):
-        with lock:
+        with accounts.transaction():
             settings = store.workspace_settings()
             if data.workspace not in settings["_workspaces"]:
                 return {"error": "Workspace removed. Reload to continue."}

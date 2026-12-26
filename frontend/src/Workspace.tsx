@@ -1,3 +1,4 @@
+import { AccountMenu, type Profile } from "./Account";
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
@@ -391,6 +392,7 @@ function ThemeToggle({
   );
 }
 export function Sidebar({
+  profile,
   children,
   visible,
   close,
@@ -404,6 +406,7 @@ export function Sidebar({
   close: () => void;
   dark: boolean;
   toggle: React.MouseEventHandler;
+  profile: Profile;
   newChat: () => void;
   busy: boolean;
 }) {
@@ -428,7 +431,7 @@ export function Sidebar({
             <strong>Workspace settings</strong>
             <p>
               Gemini uses the last five exchanges. Pages and questions go to
-              Google. Conversations and indexes are saved locally.
+              Google. Page indexes are stored on the server.
             </p>
             <button
               onClick={() => {
@@ -440,6 +443,7 @@ export function Sidebar({
             </button>
           </div>
         )}
+        <AccountMenu profile={profile} busy={busy} />
         <div className="railfoot">
           <ThemeToggle dark={dark} toggle={toggle} />
           <button
