@@ -1012,3 +1012,38 @@ dialog::backdrop,
     padding-bottom: 210px;
   }
 }
+footer .language {
+  margin-left: auto;
+  gap: 5px;
+  color: var(--muted);
+  padding: 0 6px;
+  border-radius: 9px;
+}
+.language:focus-within,
+.language:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+.language select {
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  min-height: 36px;
+}
+.language option {
+  background: var(--surface);
+  color: var(--ink);
+}
+@media (max-width: 420px) {
+  .language svg {
+    display: none;
+  }
+  footer form div {
+    gap: 3px;
+  }
+  footer .language {
+    padding: 0;
+  }
+}

@@ -16,6 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from webmind import chat_store as store
 from webmind.comparison import compare
+from webmind.languages import Language
 from webmind.exports import download
 from webmind.crawler import CrawlError, crawl
 from webmind.research import ask, build_index, chat_model, parse_urls
@@ -99,6 +100,7 @@ class Pages(BaseModel):
 
 
 class Question(Pages):
+    language: Language = "auto"
     comparison: bool = False
     ident: str | None = None
     question: str = Field(min_length=1)
@@ -198,9 +200,9 @@ def answer(data: Question):
         question = data.question if data.retry is None else turns[data.retry]["question"]
         if comparison:
             events.put_nowait({"status": "Comparing evidence across pages…"})
-            return await compare(index, chat_model(token), urls, question)
+            return await compare(index, chat_model(token), urls, question, language=data.language)
         return await ask(index, chat_model(token), turns[:data.retry], question,
-                         preview=lambda text: events.put_nowait({"preview": text}))
+                         preview=lambda text: events.put_nowait({"preview": text}), language=data.language)
 
     async def body():
         events = asyncio.Queue()

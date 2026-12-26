@@ -12,6 +12,7 @@ from uuid import uuid4
 from time import time
 import requests
 from bs4 import BeautifulSoup
+from webmind.languages import labels, language_prompt
 from webmind.crawler import AGENT, extract_page, read_body
 from langchain_community.vectorstores import Chroma
 from langchain_google_genai import GoogleGenerativeAIEmbeddings, ChatGoogleGenerativeAI
@@ -157,12 +158,12 @@ def chat_model(key):
 
 TITLE_INSTRUCTION = (
     'Include a final JSON field "chat_title" naming the topic of the question and answer '
-    'in 3–6 words, in the user’s language. Use specific subjects or names, including both '
+    'in 3–6 words in the response language. Use specific subjects or names, including both '
     'subjects when comparing. Avoid generic labels, Markdown, quotes and citations. '
 )
 
 
-async def ask(index, model, history, question, preview=None):
+async def ask(index, model, history, question, preview=None, language="auto"):
     recent = [(t["question"], t["answer"]) for t in history[-5:]]
     context = {"conversation": recent, "question": question}
     search = question
@@ -180,13 +181,13 @@ async def ask(index, model, history, question, preview=None):
         '{"paragraphs":[{"text":"A fact.","sources":[1,2]}],"questions":["Question?"]}. '
         'Use valid supporting passage numbers for each paragraph. Omit citation markers in text. '
         'If unsupported, use an empty paragraphs array. Provide three short, distinct follow-up '
-        'questions answerable from the passages in the language of the user.\n' +
-        (TITLE_INSTRUCTION if not history else "") + json.dumps(dict(context, passages=passages)))
+        'questions answerable from the passages.\n' +
+        language_prompt(language) + (TITLE_INSTRUCTION if not history else "") + json.dumps(dict(context, passages=passages)))
     raw = ""
     if preview is None:
-        raw = (await model.ainvoke(prompt)).content
+        raw = (await model.ainvoke(prompt, response_mime_type="application/json")).content
     else:
-        async for chunk in model.astream(prompt):
+        async for chunk in model.astream(prompt, response_mime_type="application/json"):
             raw += chunk.content
             start = raw.find("{")
             if start < 0:
@@ -220,6 +221,6 @@ async def ask(index, model, history, question, preview=None):
                 "excerpt": passages[i]} for i in used]
     return {"chat_title": result.get("chat_title") if isinstance(result, dict) else None,
             "question": question, "answer": "\n\n".join(lines) or
-            "I couldn't find enough information in the retrieved passages to answer that.",
+            labels(language, result)[2],
             "sources": sources, "questions": list(dict.fromkeys(
                 q.strip() for q in questions if isinstance(q, str) and q.strip()))[:3]}

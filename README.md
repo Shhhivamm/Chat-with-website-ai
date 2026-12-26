@@ -117,3 +117,7 @@ Push-Location frontend
 npm.cmd run build
 Pop-Location
 ```
+
+## Answer languages
+
+Use the language selector next to Send. **Auto** follows your question or a language you explicitly request. Select **English**, **हिन्दी** (Devanagari), or **Hinglish** (Roman script) to choose the response language independently of the question. Your browser remembers this setting. It applies to new answers, regenerations, comparisons, suggested follow-ups and new chat titles. Citations preserve the original website text.

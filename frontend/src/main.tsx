@@ -15,6 +15,7 @@ import { createRoot } from "react-dom/client";
 
 import {
   ArrowUp,
+  Languages,
   GitCompareArrows,
   Square,
   Check,
@@ -168,6 +169,8 @@ function ChatHistory({
 }
 
 function ChatComposer({
+  language,
+  setLanguage,
   urls,
   input,
   setInput,
@@ -178,6 +181,8 @@ function ChatComposer({
   showSources,
 }: {
   urls: string[];
+  language: string;
+  setLanguage: (v: string) => void;
   input: string;
   setInput: (s: string) => void;
   busy: string;
@@ -229,6 +234,20 @@ function ChatComposer({
             <Link2 />
             {urls.length ? urls.length + " attached" : "Add sources"}
           </button>
+          <label className="language" title="Answer language">
+            <Languages aria-hidden="true" />
+            <select
+              aria-label="Answer language"
+              value={language}
+              disabled={!!busy}
+              onChange={(e) => setLanguage(e.target.value)}
+            >
+              <option value="auto">Auto</option>
+              <option value="en">English</option>
+              <option value="hi">हिन्दी</option>
+              <option value="hinglish">Hinglish</option>
+            </select>
+          </label>
           {stop ? (
             <button
               type="button"
@@ -259,6 +278,12 @@ function ChatComposer({
   );
 }
 function App() {
+  const [language, setLanguage] = useState(
+    () => localStorage.getItem("webmind.language") || "auto",
+  );
+  useEffect(() => {
+    localStorage.setItem("webmind.language", language);
+  }, [language]);
   const [chats, setChats] = useState<Chat[]>([]);
   const [id, setId] = useState<string>();
   const chat = chats.find((c) => c.id === id);
@@ -451,6 +476,7 @@ function App() {
           ident: id,
           question,
           retry,
+          language,
           comparison:
             urls.length > 1 &&
             (compare || /^(compare|contrast)\b/i.test(question)),
@@ -630,6 +656,8 @@ function App() {
           <div ref={bottom} />
         </ChatContainer>
         <ChatComposer
+          language={language}
+          setLanguage={setLanguage}
           stop={pending ? stop : undefined}
           stopping={stopping}
           {...{ urls, input, setInput, busy, ask, showSources }}

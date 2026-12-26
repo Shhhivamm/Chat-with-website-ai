@@ -62,7 +62,7 @@ class ApiTests(unittest.TestCase):
         build.return_value.notice = ""
         build.return_value.similarity_search.return_value = [
             Document(page_content="Evidence", metadata={"source":self.urls[0], "title":"Site"})]
-        async def chunks(prompt):
+        async def chunks(prompt, **kwargs):
             yield Mock(content='{"paragraphs":[{"text":"Fact')
             yield Mock(content='.","sources":[1]}],"questions":["Why?"],"chat_title":"Understanding the Evidence"}')
         model.return_value.astream = chunks
@@ -100,7 +100,7 @@ class CancellationTests(unittest.IsolatedAsyncioTestCase):
         from app import Question, answer, stop_generation, generations
         closed = asyncio.Event()
 
-        async def chunks(prompt):
+        async def chunks(prompt, **kwargs):
             try:
                 yield Mock(content='{"paragraphs":[{"text":"Partial')
                 await asyncio.Event().wait()
@@ -167,3 +167,23 @@ class IndexRefreshTests(unittest.TestCase):
             store.add_documents.side_effect = RuntimeError
             self.assertEqual(load(first, True), (current, "stale"))
             self.assertEqual(load(), (current, "cached"))
+
+class LanguageTests(unittest.IsolatedAsyncioTestCase):
+    async def test_hindi_fallback_and_prompt(self):
+        index = Mock()
+        index.similarity_search.return_value = []
+        model = Mock(ainvoke=AsyncMock(return_value=Mock(content='{"paragraphs":[]}')))
+        turn = await ask(index, model, [], "What is this?", language="hi")
+        self.assertIn("Devanagari", model.ainvoke.call_args.args[0])
+        self.assertIn("स्रोतों", turn["answer"])
+
+    async def test_hinglish_comparison(self):
+        from webmind.comparison import compare
+        index = Mock()
+        index.search_pages.return_value = [[], []]
+        model = Mock(ainvoke=AsyncMock(return_value=Mock(
+            content='{"rows":[{"topic":"Price","cells":[null,null]}]}')))
+        result = await compare(index, model, ["https://example.com","https://example.org"],
+                               "Compare prices", language="hinglish")
+        self.assertIn("Hinglish", model.ainvoke.call_args.args[0])
+        self.assertEqual(result["answer"].count("Jaankari nahi mili"), 2)
