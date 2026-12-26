@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from webmind import chat_store as store
+from webmind.comparison import compare
 from webmind.crawler import CrawlError, crawl
 from webmind.research import ask, build_index, chat_model, parse_urls
 
@@ -90,6 +91,7 @@ class Pages(BaseModel):
 
 
 class Question(Pages):
+    comparison: bool = False
     ident: str | None = None
     question: str = Field(min_length=1)
     retry: int | None = Field(None, ge=0)
@@ -173,11 +175,18 @@ def answer(data: Question):
     if data.retry is not None and data.retry >= len(turns):
         raise HTTPException(400, "Choose an existing answer.")
 
+    comparison = data.comparison if data.retry is None else turns[data.retry].get("comparison")
+    if comparison and len(urls) < 2:
+        raise HTTPException(400, "Load at least two pages to compare.")
+
     generation = uuid4().hex
 
     async def generate(events):
         index = await asyncio.to_thread(open_index, urls, token)
         question = data.question if data.retry is None else turns[data.retry]["question"]
+        if comparison:
+            events.put_nowait({"status": "Comparing evidence across pages…"})
+            return await compare(index, chat_model(token), urls, question)
         return await ask(index, chat_model(token), turns[:data.retry], question,
                          preview=lambda text: events.put_nowait({"preview": text}))
 

@@ -1,5 +1,6 @@
 export type Source = { title?: string; url: string; excerpt: string };
 export type Turn = {
+  comparison?: boolean;
   question: string;
   answer: string;
   sources: Source[];

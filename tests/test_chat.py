@@ -115,3 +115,17 @@ class CancellationTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(closed.is_set())
             self.assertNotIn(ident, generations)
             save.assert_not_called()
+
+class ComparisonTests(unittest.TestCase):
+    def test_column_specific_citations(self):
+        from webmind.comparison import table_turn
+        urls = ["https://example.org/a", "https://example.org/b"]
+        pages = [[Document(page_content=url, metadata={"source": url})] for url in urls]
+        result = table_turn("Compare", urls, pages, {"rows": [
+            {"topic": "Scope", "cells": [{"text": "One", "passage": 1},
+                                         {"text": "Two", "passage": 1}]},
+            {"topic": "Cost", "cells": [None, {"text": "Unknown", "passage": 8}]}
+        ]})
+        self.assertIn("One [1] | Two [2]", result["answer"])
+        self.assertEqual([s["url"] for s in result["sources"]], urls)
+        self.assertEqual(result["answer"].count("No evidence found"), 2)

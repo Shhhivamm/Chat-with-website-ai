@@ -13,6 +13,7 @@ import { createRoot } from "react-dom/client";
 
 import {
   ArrowUp,
+  GitCompareArrows,
   Square,
   Check,
   ChevronDown,
@@ -424,7 +425,7 @@ function App() {
         }
       });
   }
-  async function ask(question: string, retry?: number) {
+  async function ask(question: string, retry?: number, compare = false) {
     question = question.trim();
     if (!question || busy || !urls.length) return;
     if (retry === undefined) setInput("");
@@ -436,7 +437,15 @@ function App() {
     try {
       const result = await stream(
         "ask",
-        { urls, ident: id, question, retry },
+        {
+          urls,
+          ident: id,
+          question,
+          retry,
+          comparison:
+            urls.length > 1 &&
+            (compare || /^(compare|contrast)\b/i.test(question)),
+        },
         setBusy,
         (current) => {
           generation.current = current;
@@ -557,7 +566,25 @@ function App() {
           {!!urls.length && (
             <>
               {!displayed.length && <h2>What would you like to know?</h2>}
-              <div className="options">
+              <div className={"options " + (urls.length > 1 ? "multiple" : "")}>
+                {urls.length > 1 && (
+                  <button
+                    className="compare"
+                    title="Compare all loaded pages using your draft question or a general overview"
+                    disabled={!!busy}
+                    onClick={() =>
+                      ask(
+                        input.trim() ||
+                          "Compare the key points, similarities and differences across these pages.",
+                        undefined,
+                        true,
+                      )
+                    }
+                  >
+                    <GitCompareArrows />
+                    Compare websites
+                  </button>
+                )}
                 {tasks.map(([label, q]) => (
                   <button disabled={!!busy} key={label} onClick={() => ask(q)}>
                     {label}

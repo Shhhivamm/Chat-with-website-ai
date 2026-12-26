@@ -924,3 +924,56 @@ dialog::backdrop,
     transition: none !important;
   }
 }
+.options.multiple {
+  grid-template-columns: repeat(4, 1fr);
+}
+.options .compare {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.comparison table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-spacing: 0;
+  border-collapse: separate;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.comparison :is(td, th) {
+  text-align: left;
+  vertical-align: top;
+  padding: 14px;
+  min-width: 220px;
+  width: 100vw;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+}
+.comparison :is(td, th):first-child {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+  min-width: clamp(90px, 13vw, 148px);
+  width: 1%;
+  font-weight: 550;
+}
+.comparison th {
+  color: var(--accent);
+  background: var(--surface);
+}
+.comparison tbody tr:last-child td {
+  border-bottom: 0;
+}
+@media (max-width: 1050px) {
+  .options.multiple {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .comparison :is(td, th) {
+    padding: 9px;
+    min-width: 175px;
+  }
+}

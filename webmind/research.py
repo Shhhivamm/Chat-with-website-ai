@@ -35,6 +35,11 @@ class WebsiteIndex:
         self.store = store
         self.versions = versions
 
+    def search_pages(self, question):
+        vector = self.store.embeddings.embed_query(question)
+        return [self.store.similarity_search_by_vector(vector, k=4, filter={"page_version": version})
+                for version in self.versions]
+
     def similarity_search(self, query, k=6):
         return self.store.similarity_search(query, k=k, filter={"page_version": {"$in": self.versions}})
 

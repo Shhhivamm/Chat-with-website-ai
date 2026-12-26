@@ -77,7 +77,7 @@ export function ChatMessage({
   setCopied,
 }: MessageProps) {
   return (
-    <article>
+    <article className={turn.comparison ? "comparison" : undefined}>
       <div className="user">{turn.question}</div>
       <div className="assistant">
         <BrandLogo small />
