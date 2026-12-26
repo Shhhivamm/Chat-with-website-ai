@@ -97,6 +97,13 @@ def chat_model(key):
                                   google_api_key=key, temperature=0.2)
 
 
+TITLE_INSTRUCTION = (
+    'Include a final JSON field "chat_title" naming the topic of the question and answer '
+    'in 3–6 words, in the user’s language. Use specific subjects or names, including both '
+    'subjects when comparing. Avoid generic labels, Markdown, quotes and citations. '
+)
+
+
 async def ask(index, model, history, question, preview=None):
     recent = [(t["question"], t["answer"]) for t in history[-5:]]
     context = {"conversation": recent, "question": question}
@@ -116,7 +123,7 @@ async def ask(index, model, history, question, preview=None):
         'Use valid supporting passage numbers for each paragraph. Omit citation markers in text. '
         'If unsupported, use an empty paragraphs array. Provide three short, distinct follow-up '
         'questions answerable from the passages in the language of the user.\n' +
-        json.dumps(dict(context, passages=passages)))
+        (TITLE_INSTRUCTION if not history else "") + json.dumps(dict(context, passages=passages)))
     raw = ""
     if preview is None:
         raw = (await model.ainvoke(prompt)).content
@@ -153,7 +160,8 @@ async def ask(index, model, history, question, preview=None):
         lines.append(paragraph["text"].strip() + " " + " ".join(markers))
     sources = [{"url": docs[i-1].metadata["source"], "title": docs[i-1].metadata.get("title", ""),
                 "excerpt": passages[i]} for i in used]
-    return {"question": question, "answer": "\n\n".join(lines) or
+    return {"chat_title": result.get("chat_title") if isinstance(result, dict) else None,
+            "question": question, "answer": "\n\n".join(lines) or
             "I couldn't find enough information in the retrieved passages to answer that.",
             "sources": sources, "questions": list(dict.fromkeys(
                 q.strip() for q in questions if isinstance(q, str) and q.strip()))[:3]}

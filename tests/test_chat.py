@@ -62,16 +62,19 @@ class ApiTests(unittest.TestCase):
             Document(page_content="Evidence", metadata={"source":self.urls[0], "title":"Site"})]
         async def chunks(prompt):
             yield Mock(content='{"paragraphs":[{"text":"Fact')
-            yield Mock(content='.","sources":[1]}],"questions":["Why?"]}')
+            yield Mock(content='.","sources":[1]}],"questions":["Why?"],"chat_title":"Understanding the Evidence"}')
         model.return_value.astream = chunks
         payload = {"urls":self.urls,"question":"What?"}
         result = self.client.post("/api/ask", json=payload)
         events = [json.loads(line) for line in result.text.splitlines()]
         self.assertEqual(events[0]["preview"], "Fact")
         ident = events[-1]["ident"]
+        self.assertEqual(self.client.get("/api/chats").json()[0]["title"], "Understanding the Evidence")
         path = "/api/chats/" + ident
         self.client.post("/api/ask", json=dict(payload,ident=ident,retry=0))
         chat = self.client.patch(path,json={"pinned":True,"title":"Demo"}).json()
+        self.client.post("/api/ask", json=dict(payload,ident=ident,retry=0))
+        self.assertEqual(self.client.get("/api/chats").json()[0]["title"], "Demo")
         self.assertTrue(chat["pinned"])
         self.assertEqual(chat["title"],"Demo")
         self.assertEqual(len(chat["history"]),1)

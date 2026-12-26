@@ -1,11 +1,32 @@
 """Local conversation storage, including the original timestamped snapshots."""
 import json
+import re
+from textwrap import shorten
 from datetime import datetime
 from pathlib import Path
 
 from webmind.research import parse_urls
 
 FOLDER = Path(__file__).resolve().parents[1] / "chat_logs"
+
+
+def conversation_title(turn):
+    candidate = turn.get("chat_title")
+    if isinstance(candidate, str):
+        candidate = re.sub(r"\[\d+\]|[*#`]", "", candidate)
+        candidate = " ".join(candidate.split()).strip(' "“”?.!')
+        if candidate:
+            return shorten(candidate, width=58, placeholder="…") if " " in candidate[:57] else candidate[:58]
+
+    # Existing logs can be displayed without sending old conversations to Gemini.
+    topic = re.sub(r"^(?:what (?:is|are)|explain|tell me about|how (?:does|do))\s+",
+                   "", turn["question"].strip(), flags=re.I).rstrip("?.!")
+    if turn.get("comparison") or topic.lower().startswith(("summarize", "compare", "write three study")):
+        titles = list(dict.fromkeys(s.get("title") for s in turn["sources"] if s.get("title")))
+        if titles:
+            topic = " vs ".join(titles[:2])
+    topic = " ".join(topic.split()[:7]) or "New chat"
+    return topic[0].upper() + topic[1:58]
 
 
 def conversations():
@@ -49,7 +70,7 @@ def conversations():
             chat["snapshots"] = []
             visible.append(chat)
     entries = [
-        dict(chat, title=meta.get("title"), pinned=bool(meta.get("pinned")))
+        dict(chat, title=meta.get("title") or conversation_title(chat["history"][0]), pinned=bool(meta.get("pinned")))
         for chat in visible if not (meta := settings.get(chat["id"], {})).get("deleted")
     ]
     return sorted(entries, key=lambda chat: chat["pinned"], reverse=True)

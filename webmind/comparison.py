@@ -4,6 +4,8 @@ import json
 import re
 from urllib.parse import urlsplit
 
+from webmind.research import TITLE_INSTRUCTION
+
 
 def plain(value):
     # Only the formatter may introduce Markdown links, columns or citation chips.
@@ -46,7 +48,7 @@ def table_turn(question, urls, evidence, result):
         raise ValueError("Missing comparison rows")
     matrix = [["Topic", *headers], ["---"] * (len(urls) + 1), *rows]
     answer = "\n".join("| " + " | ".join(row) + " |" for row in matrix)
-    return dict(question=question, answer=answer, sources=sources, comparison=True,
+    return dict(chat_title=result.get("chat_title"), question=question, answer=answer, sources=sources, comparison=True,
                 questions=[q for q in result.get("questions", []) if isinstance(q, str)][:3])
 
 
@@ -61,7 +63,7 @@ async def compare(index, model, urls, question):
         'input order. Each cell must cite one supporting passage number local to that page. '
         'Use null for missing evidence. Write concise plain text without citation markers. '
         'Example structure: {"rows":[{"topic":"Scope","cells":[{"text":"Fact","passage":1},null]}],'
-        '"questions":["Question?"]}\n' + json.dumps(dict(question=question, pages=pages)))
+        '"questions":["Question?"]}\n' + TITLE_INSTRUCTION + json.dumps(dict(question=question, pages=pages)))
     response = await model.ainvoke(prompt)
     raw = response.content.strip().removeprefix('```json').removeprefix('```').removesuffix('```')
     return table_turn(question, urls, evidence, json.loads(raw))

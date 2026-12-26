@@ -218,6 +218,12 @@ def answer(data: Question):
         with lock:
             if chat and find(chat["id"])["history"] != turns:
                 return {"error": "This chat changed in another tab. Reload before retrying."}
+            if turns:
+                result.pop("chat_title", None)
+                if data.retry == 0:
+                    result["chat_title"] = store.conversation_title(turns[0])
+            else:
+                result["chat_title"] = store.conversation_title(result)
             if data.retry is None:
                 turns.append(result)
             else:
