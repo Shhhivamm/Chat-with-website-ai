@@ -7,6 +7,7 @@ export type Turn = {
   feedback?: string;
 };
 export type Chat = {
+  date: string;
   id: string;
   title?: string;
   pinned: boolean;

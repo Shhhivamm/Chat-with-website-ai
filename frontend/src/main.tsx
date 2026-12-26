@@ -1,32 +1,27 @@
+import { ChatContainer, ChatMessage } from "./Conversation";
+import "@fontsource-variable/geist";
+import {
+  Sidebar,
+  ChatHeader,
+  WelcomeScreen,
+  SourceManager,
+  ToastNotification,
+} from "./Workspace";
 import { useState, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import Markdown from "react-markdown";
-import gfm from "remark-gfm";
+
 import {
   ArrowUp,
-  ArrowUpRight,
-  Brain,
   Check,
   ChevronDown,
-  Copy,
-  Cpu,
   Ellipsis,
   ExternalLink,
-  Globe2,
   Link2,
-  Menu,
-  Moon,
-  PanelLeft,
   PenLine,
   Pin,
   PinOff,
-  Plus,
-  RefreshCw,
   Search,
-  Sun,
-  ThumbsDown,
-  ThumbsUp,
   Trash2,
   X,
 } from "lucide-react";
@@ -46,68 +41,196 @@ const tasks = [
   ["Key concepts", "Explain the key concepts in plain language."],
   ["Study questions", "Write three study questions with short answers."],
 ];
-function Globe() {
-  return (
-    <svg className="globe" viewBox="0 0 220 146" aria-hidden="true">
-      <g
-        transform="translate(110 73) rotate(24)"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        fill="none"
-      >
-        <circle r="51" fill="#a487ff20" />
-        {[11, 26, 40, 48].map((r) => (
-          <ellipse key={r} rx={r} ry="51" />
-        ))}
-        {[12, 29, 44].map((r) => (
-          <ellipse key={r} rx="51" ry={r} />
-        ))}
-      </g>
-      <g transform="translate(110 73) rotate(-22)" fill="currentColor">
-        <ellipse
-          rx="94"
-          ry="19"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-        />
-        <circle cx="-88" cy="7" r="4" />
-        <circle cx="89" cy="-6" r="3" />
-      </g>
-      <path
-        fill="currentColor"
-        d="M171 4q1 12 12 13-11 1-12 13-1-12-12-13 11-1 12-13M42 35q1 7 7 8-6 1-7 8-1-7-7-8 6-1 7-8M175 94q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9"
-      />
-    </svg>
-  );
+function friendlyError(e: unknown) {
+  const msg = e instanceof Error ? e.message : String(e);
+  if (/Failed to fetch|ConnectionError|Timeout/.test(msg))
+    return "Connection failed. Check the server and website address.";
+  if (/HTTPError|ValueError|Empty website/.test(msg))
+    return "Could not extract readable content. Try a public text-based page.";
+  return msg;
 }
-function Answer({ turn, open }: { turn: Turn; open: (i: number) => void }) {
-  const text = turn.answer.replace(/\[(\d+)\](?!\()/g, (mark, n) =>
-    turn.sources[Number(n) - 1] ? "[" + n + "](#cite-" + n + ")" : mark,
-  );
+function ChatHistory({
+  list,
+  search,
+  setSearch,
+  menu,
+  setMenu,
+  id,
+  select,
+  modify,
+  setModal,
+}: {
+  list: Chat[];
+  search: string;
+  setSearch: (s: string) => void;
+  menu?: string;
+  setMenu: (s?: string) => void;
+  id?: string;
+  select: (c: Chat) => void;
+  modify: (c: Chat, d: object) => void;
+  setModal: (m: { chat: Chat; delete: boolean }) => void;
+}) {
+  const today = new Date();
+  const calendar = (d: Date) =>
+    Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const groups: Record<string, Chat[]> = {};
+  for (const c of list) {
+    const age = (calendar(today) - calendar(new Date(c.date))) / 86400000;
+    const group = c.pinned
+      ? "Pinned"
+      : age === 0
+        ? "Today"
+        : age === 1
+          ? "Yesterday"
+          : age <= 7
+            ? "Previous 7 Days"
+            : "Older";
+    (groups[group] ??= []).push(c);
+  }
   return (
-    <Markdown
-      remarkPlugins={[gfm]}
-      components={{
-        a: ({ href, children }) => {
-          const i = Number(href?.match(/^#cite-(\d+)$/)?.[1]) - 1;
-          return turn.sources[i] ? (
-            <button className="cite" onClick={() => open(i)}>
-              [{i + 1}]
-            </button>
-          ) : (
-            <a href={href} target="_blank" rel="noreferrer">
-              {children}
-            </a>
-          );
-        },
-      }}
-    >
-      {text}
-    </Markdown>
+    <details open className="history">
+      <summary>
+        Recents <ChevronDown />
+      </summary>
+      <div className="search">
+        <Search />
+        <input
+          type="search"
+          placeholder="Search chats"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+      {!list.length && (
+        <p>{search ? "No matches" : "Your chats will appear here."}</p>
+      )}
+      {Object.entries(groups).map(([group, items]) => (
+        <div key={group}>
+          <h5>{group}</h5>
+          {items.map((c) => (
+            <div
+              key={c.id}
+              className={
+                "row " +
+                (id === c.id ? "active " : "") +
+                (menu === c.id ? "opened" : "")
+              }
+            >
+              <button title={title(c)} onClick={() => select(c)}>
+                {c.pinned && <Pin />}
+                <span>{title(c)}</span>
+              </button>
+              <button
+                className="dots"
+                aria-label={"Options for " + title(c)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenu(menu === c.id ? undefined : c.id);
+                }}
+              >
+                <Ellipsis />
+              </button>
+              {menu === c.id && (
+                <div className="actions">
+                  <button onClick={() => modify(c, { pinned: !c.pinned })}>
+                    {c.pinned ? <PinOff /> : <Pin />}
+                    {c.pinned ? "Unpin" : "Pin"}
+                  </button>
+                  <button onClick={() => setModal({ chat: c, delete: false })}>
+                    <PenLine />
+                    Rename
+                  </button>
+                  <button
+                    className="danger"
+                    onClick={() => setModal({ chat: c, delete: true })}
+                  >
+                    <Trash2 />
+                    Delete
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      ))}
+    </details>
   );
 }
 
+function ChatComposer({
+  urls,
+  input,
+  setInput,
+  busy,
+  ask,
+  showSources,
+}: {
+  urls: string[];
+  input: string;
+  setInput: (s: string) => void;
+  busy: string;
+  ask: (s: string) => void;
+  showSources: () => void;
+}) {
+  const area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (area.current) {
+      area.current.style.height = "auto";
+      area.current.style.height = area.current.scrollHeight + "px";
+    }
+  }, [input]);
+  const send = () => {
+    if (!urls.length) showSources();
+    else ask(input);
+  };
+  return (
+    <footer>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+      >
+        <textarea
+          ref={area}
+          rows={1}
+          aria-label="Ask WebMind AI"
+          disabled={!!busy}
+          value={input}
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              !e.shiftKey &&
+              !e.nativeEvent.isComposing
+            ) {
+              e.preventDefault();
+              send();
+            }
+          }}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Ask WebMind AI about your sources…"
+        />
+        <div>
+          <button type="button" onClick={showSources}>
+            <Link2 />
+            {urls.length ? urls.length + " attached" : "Add sources"}
+          </button>
+          <button
+            className="primary"
+            aria-label="Send"
+            disabled={!input.trim() || !!busy || !urls.length}
+          >
+            <ArrowUp />
+          </button>
+        </div>
+      </form>
+      <small>
+        AI-generated responses may contain inaccuracies. Always verify important
+        information with original sources.
+      </small>
+    </footer>
+  );
+}
 function App() {
   const [chats, setChats] = useState<Chat[]>([]);
   const [id, setId] = useState<string>();
@@ -119,8 +242,18 @@ function App() {
     [refresh, setRefresh] = useState(false);
   const [limit, setLimit] = useState(5),
     [depth, setDepth] = useState(2);
-  const [dark, setDark] = useState(localStorage.theme === "dark");
+  const [dark, setDark] = useState(localStorage.theme !== "light");
   const [sidebar, setSidebar] = useState(!mobile());
+  const [compact, setCompact] = useState(mobile);
+  useEffect(() => {
+    const media = matchMedia("(max-width:760px)");
+    function resize() {
+      setCompact(media.matches);
+      setSidebar(!media.matches);
+    }
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, []);
   const [menu, setMenu] = useState<string>();
   const [modal, setModal] = useState<{ chat: Chat; delete: boolean }>();
   const [source, setSource] = useState<Source & { number: number }>();
@@ -157,7 +290,8 @@ function App() {
     return () => document.removeEventListener("keydown", escape);
   }, []);
   useEffect(() => {
-    if (pending?.retry === undefined) bottom.current?.scrollIntoView();
+    if ((turns.length || pending) && pending?.retry === undefined)
+      bottom.current?.scrollIntoView();
   }, [pending, turns.length, id]);
   function toggleTheme(e: React.MouseEvent) {
     const r = e.currentTarget.getBoundingClientRect();
@@ -202,27 +336,56 @@ function App() {
       await sync();
     } catch (e) {
       setModal(undefined);
-      setError(String(e));
+      setError(friendlyError(e));
     }
   }
+  function showSources() {
+    setSidebar(true);
+    requestAnimationFrame(() => document.getElementById("urls")?.focus());
+  }
+  function remove(url: string) {
+    const next = urls.filter((u) => u !== url);
+    if (chat) select();
+    setUrls(next);
+    setRaw(next.join("\n"));
+    setDeep(false);
+    setNotice("Source removed from this workspace");
+  }
   async function load() {
-    setBusy("Opening indexes…");
+    const entries = raw
+      .split("\n")
+      .map((u) => u.trim())
+      .filter(Boolean);
+    if (deep && entries.length !== 1)
+      return setError("Deep crawl needs one starting URL.");
+    if (entries.some((u) => !URL.canParse(u) || !/^https?:\/\//i.test(u)))
+      return setError("Enter a full http:// or https:// URL on each line.");
+
+    setBusy("Connecting…");
     setError("");
     setNotice("");
     try {
       const result = await stream(
         "pages",
         { urls: raw.split("\n"), deep, depth, limit, refresh },
-        setBusy,
+        (status) =>
+          setBusy(
+            status.startsWith("Opening ")
+              ? "Preparing knowledge base…"
+              : status,
+          ),
       );
       if (urls.length && JSON.stringify(urls) !== JSON.stringify(result.urls))
         select();
       setUrls(result.urls!);
       setRefresh(false);
-      setNotice(result.skipped ? result.skipped + " pages skipped" : "");
+      setNotice(
+        "Ready to chat" +
+          (result.skipped ? " · " + result.skipped + " pages skipped" : ""),
+      );
       if (mobile()) setSidebar(false);
     } catch (e) {
-      setError(String(e));
+      setError(friendlyError(e));
     } finally {
       setBusy("");
     }
@@ -232,6 +395,7 @@ function App() {
     if (!question || busy || !urls.length) return;
     if (retry === undefined) setInput("");
     setSource(undefined);
+    setNotice("");
     setBusy("Finding supporting passages…");
     setError("");
     setPending({ question, retry });
@@ -244,7 +408,7 @@ function App() {
       await sync();
       setId(result.ident);
     } catch (e) {
-      setError(String(e));
+      setError(friendlyError(e));
       if (retry === undefined) setInput(question);
     } finally {
       setPending(undefined);
@@ -266,229 +430,83 @@ function App() {
       className={"app " + (dark ? "dark " : "") + (sidebar ? "expanded" : "")}
       onClick={() => setMenu(undefined)}
     >
-      {sidebar && (
-        <>
-          <div className="shade" onClick={() => setSidebar(false)} />
-          <aside>
-            <div className="brand">
-              <span>✳</span>WebMind <b>AI</b>
-              <button
-                aria-label="Collapse sidebar"
-                onClick={() => setSidebar(false)}
-              >
-                <PanelLeft />
-              </button>
-            </div>
-            <fieldset disabled={!!busy}>
-              <h3>Sources</h3>
-              <p>
-                {deep
-                  ? "Enter one starting URL."
-                  : "Paste one public page URL per line."}
-              </p>
-              <textarea
-                aria-label="Website URLs"
-                value={raw}
-                placeholder="https://example.com/…"
-                onChange={(e) => setRaw(e.target.value)}
-              />
-              <label>
-                <input
-                  type="checkbox"
-                  checked={deep}
-                  onChange={(e) => setDeep(e.target.checked)}
-                />
-                Deep crawl
-              </label>
-              {deep && (
-                <>
-                  {[
-                    ["Pages", limit, 2, 20],
-                    ["Depth", depth, 1, 4],
-                  ].map(([name, v, min, max], i) => (
-                    <label key={name}>
-                      {name}
-                      <input
-                        type="range"
-                        min={min}
-                        max={max}
-                        value={v}
-                        onChange={(e) =>
-                          (i ? setDepth : setLimit)(+e.target.value)
-                        }
-                      />
-                      {v}
-                    </label>
-                  ))}
-                </>
-              )}
-              <label>
-                <input
-                  type="checkbox"
-                  checked={refresh}
-                  onChange={(e) => setRefresh(e.target.checked)}
-                />
-                Refresh from websites
-              </label>
-              <button
-                className="primary wide"
-                disabled={!raw.trim()}
-                onClick={load}
-              >
-                <Link2 />
-                Load websites
-              </button>
-              {busy && !pending && <p role="status">{busy}</p>}
-              {notice && <p>{notice}</p>}
-              {!!urls.length && (
-                <details>
-                  <summary>Active pages · {urls.length}</summary>
-                  {urls.map((url) => (
-                    <a key={url} href={url} target="_blank" rel="noreferrer">
-                      {url}
-                    </a>
-                  ))}
-                </details>
-              )}
-              <button className="wide outline" onClick={() => select()}>
-                <Plus />
-                New chat
-              </button>
-              <details open>
-                <summary>
-                  Recents <ChevronDown />
-                </summary>
-                <div className="search">
-                  <Search />
-                  <input
-                    type="search"
-                    placeholder="Search chats"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </div>
-                {!list.length && (
-                  <p>
-                    {search ? "No matches" : "Your chats will appear here."}
-                  </p>
-                )}
-                {list.map((c) => (
-                  <div
-                    key={c.id}
-                    className={
-                      "row " +
-                      (id === c.id ? "active " : "") +
-                      (menu === c.id ? "opened" : "")
-                    }
-                  >
-                    <button title={title(c)} onClick={() => select(c)}>
-                      {c.pinned && <Pin />}
-                      <span>{title(c)}</span>
-                    </button>
-                    <button
-                      className="dots"
-                      aria-label={"Options for " + title(c)}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setMenu(menu === c.id ? undefined : c.id);
-                      }}
-                    >
-                      <Ellipsis />
-                    </button>
-                    {menu === c.id && (
-                      <div className="actions">
-                        <button
-                          onClick={() => modify(c, { pinned: !c.pinned })}
-                        >
-                          {c.pinned ? <PinOff /> : <Pin />}
-                          {c.pinned ? "Unpin" : "Pin"}
-                        </button>
-                        <button
-                          onClick={() => setModal({ chat: c, delete: false })}
-                        >
-                          <PenLine />
-                          Rename
-                        </button>
-                        <button
-                          className="danger"
-                          onClick={() => setModal({ chat: c, delete: true })}
-                        >
-                          <Trash2 />
-                          Delete
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </details>
-            </fieldset>
-            <details>
-              <summary>About WebMind AI</summary>
-              <p>
-                Gemini uses the last five exchanges for context. Pages and
-                questions go to Google. Chats and indexes are saved locally.
-              </p>
-            </details>
-          </aside>
-        </>
-      )}
-      <main>
-        <header>
-          {!sidebar && (
-            <button aria-label="Open sidebar" onClick={() => setSidebar(true)}>
-              <Menu />
-            </button>
-          )}
-          <strong>Research chat</strong>
-          <small>
-            {urls.length
-              ? urls.length + " active source" + (urls.length === 1 ? "" : "s")
-              : "No sources yet"}
-          </small>
-          <button
-            title={dark ? "Light theme" : "Dark theme"}
-            aria-label="Switch theme"
-            onClick={toggleTheme}
-          >
-            {dark ? <Sun /> : <Moon />}
-          </button>
-        </header>
-        <section>
+      {sidebar && <div className="shade" onClick={() => setSidebar(false)} />}
+      <Sidebar
+        visible={sidebar}
+        close={() => setSidebar(false)}
+        dark={dark}
+        toggle={toggleTheme}
+        newChat={() => {
+          select();
+          setUrls([]);
+          setRaw("");
+          setDeep(false);
+        }}
+        busy={!!busy}
+      >
+        <SourceManager
+          {...{
+            raw,
+            setRaw,
+            deep,
+            setDeep,
+            refresh,
+            setRefresh,
+            limit,
+            setLimit,
+            depth,
+            setDepth,
+            urls,
+            remove,
+            load,
+          }}
+          processing={pending ? "" : busy}
+          titles={
+            new Map(
+              turns.flatMap((t) =>
+                t.sources.map((s) => [s.url, s.title || ""] as const),
+              ),
+            )
+          }
+        />
+        <ChatHistory
+          {...{
+            list,
+            search,
+            setSearch,
+            menu,
+            setMenu,
+            select,
+            modify,
+            setModal,
+            id,
+          }}
+        />
+      </Sidebar>
+      <main inert={compact && sidebar}>
+        <ChatHeader
+          sidebar={sidebar}
+          show={showSources}
+          count={urls.length}
+          name={chat && title(chat)}
+        />
+        <ChatContainer>
           {!urls.length && !turns.length && (
-            <div className="welcome">
-              <Globe />
-              <h1>
-                Chat with <b>your sources</b>
-              </h1>
-              <p>
-                Add a link in the sidebar to ask questions, get summaries
-                <br /> and check answers against the original text.
-              </p>
-              <h4>Try a sample article</h4>
-              <div className="options">
-                {["Subconscious", "Solar System", "Machine learning"].map(
-                  (name, i) => {
-                    const Icon = [Brain, Globe2, Cpu][i];
-                    return (
-                      <button
-                        key={name}
-                        disabled={!!busy}
-                        onClick={() => {
-                          setSidebar(true);
-                          setRaw(
-                            "https://en.wikipedia.org/wiki/" +
-                              name.replace(" ", "_"),
-                          );
-                        }}
-                      >
-                        <Icon />
-                        {name}
-                      </button>
-                    );
-                  },
-                )}
-              </div>
-            </div>
+            <WelcomeScreen
+              disabled={!!busy}
+              start={(links, prompt) => {
+                setRaw(links.join("\n"));
+                setInput(prompt);
+                setDeep(false);
+                showSources();
+                setNotice("Sample added. Select Load websites to begin.");
+              }}
+            />
+          )}
+          {!urls.length && !!turns.length && (
+            <button className="outline" onClick={showSources}>
+              Add a source to continue this chat
+            </button>
           )}
           {!!urls.length && (
             <>
@@ -505,123 +523,39 @@ function App() {
           {displayed.map((turn, i) => {
             const waiting = pending && (pending.retry ?? turns.length) === i;
             return (
-              <article key={i}>
-                <div className="user">{turn.question}</div>
-                {waiting ? (
-                  <Markdown>{busy}</Markdown>
-                ) : (
-                  <>
-                    <Answer
-                      turn={turn}
-                      open={(n) =>
-                        setSource({ ...turn.sources[n], number: n + 1 })
-                      }
-                    />
-                    <div className="tools">
-                      <button
-                        title="Copy"
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(turn.answer);
-                            setCopied(i);
-                            setTimeout(() => setCopied(undefined), 1600);
-                          } catch {
-                            setError("Clipboard access denied.");
-                          }
-                        }}
-                      >
-                        {copied === i ? <Check /> : <Copy />}
-                      </button>
-                      <button
-                        title="Regenerate"
-                        disabled={!urls.length || !!busy}
-                        onClick={() => ask(turn.question, i)}
-                      >
-                        <RefreshCw />
-                      </button>
-                      {["up", "down"].map((v) => (
-                        <button
-                          key={v}
-                          title={v === "up" ? "Helpful" : "Unhelpful"}
-                          disabled={!!busy}
-                          aria-pressed={turn.feedback === v}
-                          onClick={() =>
-                            chat &&
-                            modify(chat, {
-                              position: i,
-                              feedback: turn.feedback === v ? null : v,
-                            })
-                          }
-                        >
-                          {v === "up" ? <ThumbsUp /> : <ThumbsDown />}
-                        </button>
-                      ))}
-                    </div>
-                    {i === turns.length - 1 &&
-                      !busy &&
-                      turn.questions?.map((q) => (
-                        <button
-                          key={q}
-                          className="follow"
-                          onClick={() => ask(q)}
-                        >
-                          <ArrowUpRight />
-                          {q}
-                        </button>
-                      ))}
-                  </>
-                )}
-              </article>
+              <ChatMessage
+                key={i}
+                {...{
+                  turn,
+                  i,
+                  waiting: !!waiting,
+                  busy,
+                  ask,
+                  setSource,
+                  setError,
+                  copied,
+                  setCopied,
+                }}
+                last={i === turns.length - 1}
+                hasSources={!!urls.length}
+                rate={(data) => chat && modify(chat, data)}
+              />
             );
           })}
           <div ref={bottom} />
-        </section>
-        <footer>
-          {error && (
-            <div role="alert">
-              {error}
-              <button onClick={() => setError("")}>
-                <X />
-              </button>
-            </div>
-          )}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              ask(input);
-            }}
-          >
-            <textarea
-              rows={1}
-              disabled={!urls.length || !!busy}
-              value={input}
-              onKeyDown={(e) => {
-                if (
-                  e.key === "Enter" &&
-                  !e.shiftKey &&
-                  !e.nativeEvent.isComposing
-                ) {
-                  e.preventDefault();
-                  ask(input);
-                }
-              }}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                urls.length
-                  ? "Ask WebMind AI about your sources…"
-                  : "Load a website to start chatting"
-              }
-            />
-            <button
-              className="primary"
-              aria-label="Send"
-              disabled={!input.trim() || !!busy}
-            >
-              <ArrowUp />
-            </button>
-          </form>
-        </footer>
+        </ChatContainer>
+        <ChatComposer {...{ urls, input, setInput, busy, ask, showSources }} />
       </main>
+      {(error || notice) && (
+        <ToastNotification
+          message={error || notice}
+          error={!!error}
+          close={() => {
+            setNotice("");
+            setError("");
+          }}
+        />
+      )}
       {source && (
         <div className="drawer">
           <button
