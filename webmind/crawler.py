@@ -38,6 +38,13 @@ def read_body(response):
     return bytes(data)
 
 
+def extract_page(url, soup):
+    content = soup.find("main") or soup.find("article") or soup
+    title = soup.title.get_text(" ", strip=True) if soup.title else ""
+    return Document(page_content=content.get_text("\n", strip=True),
+                    metadata={"source": url, "title": title})
+
+
 def crawl(seed, limit=5, depth=2, progress=None):
     seed = normalize(seed, "")
     if not seed:
@@ -96,11 +103,9 @@ def crawl(seed, limit=5, depth=2, progress=None):
             except (requests.RequestException, ValueError):
                 skipped += 1
                 continue
-            content = soup.find("main") or soup.find("article") or soup
-            text = content.get_text("\n", strip=True)
-            if text:
-                title = soup.title.get_text(" ", strip=True) if soup.title else ""
-                pages[url] = Document(page_content=text, metadata={"source": url, "title": title})
+            page = extract_page(url, soup)
+            if page.page_content:
+                pages[url] = page
             else:
                 skipped += 1
             if level < depth:

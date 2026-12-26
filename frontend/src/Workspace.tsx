@@ -324,7 +324,7 @@ export function SourceManager(p: Controls) {
           <ChevronDown />
         </summary>
         <label>
-          Refresh websites
+          Force re-index
           <input
             type="checkbox"
             role="switch"

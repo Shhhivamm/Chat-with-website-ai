@@ -14,7 +14,7 @@ WebMind AI lets you ask questions about public websites and check the passages b
 | Answer controls | Watch answers stream, stop generation, regenerate a response, copy it, or rate it. |
 | Export conversations | Choose **Export** in the chat header or Recents menu to download a PDF, Markdown or plain text file with numbered source links and passages. |
 | Saved conversations | Search questions and answers, reopen chats, and pin, rename, or delete conversations. Gemini suggests a title after the first exchange. |
-| Persistent indexing | Reuse indexed pages across chats and restarts. Select **Refresh websites** to fetch updated content. |
+| Persistent indexing | Reuse indexed pages across chats and restarts. Loading websites checks for changes automatically. Before a question, WebMind checks pages last verified at least 15 minutes ago. It uses HTTP validators when available and compares normalized text and titles before embedding. **Force re-index** rebuilds even unchanged pages. Checks run on use, with no background polling. Older indexes rebuild once to establish a baseline. |
 
 ## How it works
 

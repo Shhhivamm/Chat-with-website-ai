@@ -24,6 +24,7 @@ type Message = {
   urls?: string[];
   ident?: string;
   skipped?: number;
+  notice?: string;
 };
 export async function request(path: string, method = "GET", data?: unknown) {
   const r = await fetch("/api/" + path, {
@@ -48,6 +49,7 @@ export async function stream(
   if (generation) onStart?.(generation);
   const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
+  let notice = "";
   for (;;) {
     const { done, value } = await reader.read();
     if (done) throw Error("Connection interrupted. Reload and retry.");
@@ -57,7 +59,11 @@ export async function stream(
     for (const line of lines) {
       const msg: Message = JSON.parse(line);
       if (msg.error) throw Error(msg.error);
-      if (msg.stopped || msg.ident || msg.urls) return msg;
+      if (msg.notice) {
+        notice = msg.notice;
+        continue;
+      }
+      if (msg.stopped || msg.ident || msg.urls) return { ...msg, notice };
       receive(msg.preview || msg.status || "");
     }
   }

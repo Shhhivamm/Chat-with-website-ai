@@ -408,7 +408,7 @@ function App() {
       setUrls(result.urls!);
       setRefresh(false);
       setNotice(
-        "Ready to chat" +
+        (result.notice || "Ready to chat") +
           (result.skipped ? " · " + result.skipped + " pages skipped" : ""),
       );
       if (mobile()) setSidebar(false);
@@ -461,6 +461,7 @@ function App() {
           if (stopRequested.current) stop();
         },
       );
+      if (result.notice) setNotice(result.notice);
       if (result.stopped) {
         if (retry === undefined) setInput(question);
         setNotice("Generation stopped");

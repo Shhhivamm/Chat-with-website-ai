@@ -9,7 +9,10 @@ from threading import Lock
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from langchain_community.document_loaders import WebBaseLoader
+from time import time
+import requests
+from bs4 import BeautifulSoup
+from webmind.crawler import AGENT, extract_page, read_body
 from langchain_community.vectorstores import Chroma
 from langchain_google_genai import GoogleGenerativeAIEmbeddings, ChatGoogleGenerativeAI
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -44,52 +47,107 @@ class WebsiteIndex:
         return self.store.similarity_search(query, k=k, filter={"page_version": {"$in": self.versions}})
 
 
-def _index_page(store, url, model, refresh, page=None):
-    # Bump the schema version when extraction or splitting changes.
+CHECK_INTERVAL = 15 * 60
+
+
+def _cached(store, manifest):
+    try:
+        saved = json.loads(manifest.read_text(encoding="utf8"))
+        version = saved["version"]
+        if isinstance(version, str) and saved["count"] > 0:
+            records = store.get(where={"page_version": version}, include=[])
+            if len(records["ids"]) == saved["count"]:
+                return saved
+    except (ValueError, TypeError, KeyError, FileNotFoundError):
+        pass
+    return {}
+
+
+def _publish(manifest, metadata):
+    pending = manifest.with_suffix(f".{uuid4().hex}.tmp")
+    try:
+        pending.write_text(json.dumps(dict(metadata, checked_at=time())), encoding="utf8")
+        pending.replace(manifest)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
+def _fetch(url, saved):
+    headers = {"User-Agent": AGENT + "/1.0"}
+    if saved.get("etag"):
+        headers["If-None-Match"] = saved["etag"]
+    if saved.get("modified"):
+        headers["If-Modified-Since"] = saved["modified"]
+    with requests.get(url, headers=headers, timeout=15, stream=True) as response:
+        if response.status_code == 304 and saved:
+            return None, saved
+        response.raise_for_status()
+        if response.status_code != 200:
+            raise ValueError("Incomplete website response")
+        soup = BeautifulSoup(read_body(response), "html.parser")
+        return extract_page(url, soup), {"etag": response.headers.get("ETag"),
+                                         "modified": response.headers.get("Last-Modified")}
+
+
+def _index_page(store, url, model, refresh, page, check_now):
     digest = sha256(json.dumps([1, model, url]).encode()).hexdigest()
     manifest = INDEX_DIR / f"{digest}.json"
-    if not refresh and manifest.exists():
-        try:
-            saved = json.loads(manifest.read_text(encoding="utf8"))
-            version = saved["version"]
-            if isinstance(version, str) and saved["count"] > 0:
-                records = store.get(where={"page_version": version}, include=[])
-                if len(records["ids"]) == saved["count"]:
-                    return version
-        except (ValueError, TypeError, KeyError, FileNotFoundError):
-            pass
+    saved = _cached(store, manifest)
+    if saved and not refresh and not check_now and page is None:
+        if 0 <= time() - saved.get("checked_at", 0) < CHECK_INTERVAL:
+            return saved["version"], "cached"
 
-    if page is None:
-        page, = WebBaseLoader(web_paths=[url], raise_for_status=True,
-                          requests_kwargs={"timeout": 15}).load()
-    page.page_content = "\n".join(line.strip() for line in page.page_content.splitlines() if line.strip())
-    if not page.page_content:
-        raise ValueError("Empty website")
-    version = uuid4().hex
-    page.metadata.update(source=url, page_version=version)
-    chunks = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150).split_documents([page])
-    # Publish only complete pages. Other open chats can keep using their previous version.
-    pending = manifest.with_suffix(f".{version}.tmp")
     try:
-        store.add_documents(chunks)
-        pending.write_text(json.dumps({"version": version, "count": len(chunks)}), encoding="utf8")
-        pending.replace(manifest)
+        validators = {}
+        if page is None:
+            page, validators = _fetch(url, {} if refresh else saved)
+        if page is None:
+            _publish(manifest, saved)
+            return saved["version"], "unchanged"
+        if not page.page_content.strip():
+            raise ValueError("Empty website")
+        content = [page.metadata.get("title", ""), " ".join(page.page_content.split())]
+        fingerprint = sha256(json.dumps(content).encode()).hexdigest()
+        if not refresh and saved.get("fingerprint") == fingerprint:
+            _publish(manifest, dict(version=saved["version"], count=saved["count"],
+                                    fingerprint=fingerprint, **validators))
+            return saved["version"], "unchanged"
+
+        version = uuid4().hex
+        page.metadata.update(source=url, page_version=version)
+        chunks = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150).split_documents([page])
+        try:
+            store.add_documents(chunks)
+            _publish(manifest, dict(version=version, count=len(chunks),
+                                    fingerprint=fingerprint, **validators))
+        except Exception:
+            store.delete(where={"page_version": version})
+            raise
+        return version, "updated" if saved else "new"
     except Exception:
-        store.delete(where={"page_version": version})
-        raise
-    return version
+        if not saved or refresh:
+            raise
+        return saved["version"], "stale"
 
 
-def build_index(urls, key, refresh=False, pages=None):
+def build_index(urls, key, refresh=False, pages=None, check_now=False):
     model = os.getenv("EMBEDDING_MODEL", "models/gemini-embedding-001")
     embeddings = GoogleGenerativeAIEmbeddings(model=model, google_api_key=key)
     with _index_lock:
         INDEX_DIR.mkdir(exist_ok=True)
         store = Chroma(collection_name="pages-" + sha256(model.encode()).hexdigest()[:32],
                        embedding_function=embeddings, persist_directory=str(INDEX_DIR))
-        versions = [_index_page(store, url, model, refresh, pages.get(url) if pages else None)
-                    for url in urls]
-    return WebsiteIndex(store, versions)
+        results = [_index_page(store, url, model, refresh, pages.get(url) if pages else None, check_now)
+                   for url in urls]
+    index = WebsiteIndex(store, [version for version, _ in results])
+    statuses = [status for _, status in results]
+    messages = []
+    if statuses.count("updated"):
+        messages.append(f"Updated indexes: {statuses.count('updated')}")
+    if statuses.count("stale"):
+        messages.append(f"Refresh failed. Using saved pages: {statuses.count('stale')}")
+    index.notice = " · ".join(messages)
+    return index
 
 
 def chat_model(key):

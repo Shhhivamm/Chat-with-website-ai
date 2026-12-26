@@ -50,6 +50,7 @@ class ApiTests(unittest.TestCase):
 
     @patch("app.build_index")
     def test_pages(self, build):
+        build.return_value.notice = ""
         response = self.client.post("/api/pages", json={"urls": self.urls})
         self.assertEqual(json.loads(response.text.splitlines()[-1])["urls"], self.urls)
         build.assert_called_once()
@@ -58,6 +59,7 @@ class ApiTests(unittest.TestCase):
     @patch("app.chat_model")
     @patch("app.build_index")
     def test_stream_and_edit(self, build, model):
+        build.return_value.notice = ""
         build.return_value.similarity_search.return_value = [
             Document(page_content="Evidence", metadata={"source":self.urls[0], "title":"Site"})]
         async def chunks(prompt):
@@ -108,6 +110,7 @@ class CancellationTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.key", return_value="test"), patch("app.open_index") as index, \
                 patch("app.chat_model") as model, patch("app.store.save_chat") as save:
             model.return_value.astream = chunks
+            index.return_value.notice = ""
             index.return_value.similarity_search.return_value = []
             response = answer(Question(urls=["https://example.org"], question="Test"))
             ident = response.headers["X-Generation-ID"]
@@ -132,3 +135,35 @@ class ComparisonTests(unittest.TestCase):
         self.assertIn("One [1] | Two [2]", result["answer"])
         self.assertEqual([s["url"] for s in result["sources"]], urls)
         self.assertEqual(result["answer"].count("No evidence found"), 2)
+
+class IndexRefreshTests(unittest.TestCase):
+    def test_revalidation_and_failure_recovery(self):
+        from webmind import research
+        url = "https://example.org"
+        store = Mock()
+        store.get.return_value = {"ids": ["chunk"]}
+        first = Document(page_content="First version")
+        same = Document(page_content="First   version")
+        changed = Document(page_content="Second version")
+        with TemporaryDirectory() as tmp, patch.object(research, "INDEX_DIR", Path(tmp)), \
+                patch.object(research, "_fetch") as fetch, patch.object(research, "time") as clock:
+            def load(page=None, check=False):
+                return research._index_page(store, url, "model", False, page, check)
+
+            clock.return_value = 1000
+            original, status = load(first)
+            self.assertEqual(status, "new")
+            self.assertEqual(load(), (original, "cached"))
+            fetch.assert_not_called()
+            clock.return_value += research.CHECK_INTERVAL
+            fetch.return_value = (same, {"etag": "v1"})
+            self.assertEqual(load(), (original, "unchanged"))
+            store.add_documents.assert_called_once()
+            current, status = load(changed, True)
+            self.assertEqual(status, "updated")
+            self.assertNotEqual(original, current)
+            fetch.side_effect = TimeoutError
+            self.assertEqual(load(check=True), (current, "stale"))
+            store.add_documents.side_effect = RuntimeError
+            self.assertEqual(load(first, True), (current, "stale"))
+            self.assertEqual(load(), (current, "cached"))

@@ -146,7 +146,9 @@ def pages(data: Pages):
             documents, skipped = crawl(seeds[0], data.limit, data.depth, lambda s: emit(status=s))
         urls = list(documents or seeds)
         emit(status=f"Opening {len(urls)} page(s)…")
-        build_index(urls, token, refresh=data.refresh, pages=documents)
+        index = build_index(urls, token, refresh=data.refresh, pages=documents, check_now=True)
+        if index.notice:
+            emit(notice=index.notice)
         emit(urls=urls, skipped=skipped)
 
     return stream(work)
@@ -191,6 +193,8 @@ def answer(data: Question):
 
     async def generate(events):
         index = await asyncio.to_thread(open_index, urls, token)
+        if index.notice:
+            events.put_nowait({"notice": index.notice})
         question = data.question if data.retry is None else turns[data.retry]["question"]
         if comparison:
             events.put_nowait({"status": "Comparing evidence across pages…"})
