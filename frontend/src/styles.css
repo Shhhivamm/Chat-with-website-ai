@@ -977,3 +977,38 @@ dialog::backdrop,
     min-width: 175px;
   }
 }
+.export {
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.exportDialog > button {
+  float: right;
+}
+.exportDialog h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.exportDialog fieldset {
+  margin: 16px 0 0;
+  padding: 0;
+}
+.exportDialog fieldset button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  padding: 12px;
+}
+.exportDialog fieldset small {
+  margin-left: auto;
+}
+.exportDialog svg {
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .export span {
+    display: none;
+  }
+  .rail fieldset {
+    padding-bottom: 210px;
+  }
+}

@@ -1,3 +1,5 @@
+import { Download } from "lucide-react";
+import { ExportDialog } from "./ExportDialog";
 import { ChatContainer, ChatMessage } from "./Conversation";
 import "@fontsource-variable/geist";
 import {
@@ -61,6 +63,7 @@ function ChatHistory({
   select,
   modify,
   setModal,
+  onExport,
 }: {
   list: Chat[];
   search: string;
@@ -70,6 +73,7 @@ function ChatHistory({
   id?: string;
   select: (c: Chat) => void;
   modify: (c: Chat, d: object) => void;
+  onExport: (c: Chat) => void;
   setModal: (m: { chat: Chat; delete: boolean }) => void;
 }) {
   const today = new Date();
@@ -137,6 +141,10 @@ function ChatHistory({
                   <button onClick={() => modify(c, { pinned: !c.pinned })}>
                     {c.pinned ? <PinOff /> : <Pin />}
                     {c.pinned ? "Unpin" : "Pin"}
+                  </button>
+                  <button onClick={() => onExport(c)}>
+                    <Download />
+                    Export
                   </button>
                   <button onClick={() => setModal({ chat: c, delete: false })}>
                     <PenLine />
@@ -274,6 +282,7 @@ function App() {
     return () => media.removeEventListener("change", resize);
   }, []);
   const [menu, setMenu] = useState<string>();
+  const [exportChat, setExportChat] = useState<Chat>();
   const [modal, setModal] = useState<{ chat: Chat; delete: boolean }>();
   const [source, setSource] = useState<Source & { number: number }>();
   const [search, setSearch] = useState(""),
@@ -534,12 +543,14 @@ function App() {
             select,
             modify,
             setModal,
+            onExport: setExportChat,
             id,
           }}
         />
       </Sidebar>
       <main inert={compact && sidebar}>
         <ChatHeader
+          onExport={chat ? () => setExportChat(chat) : undefined}
           sidebar={sidebar}
           show={showSources}
           count={urls.length}
@@ -649,6 +660,12 @@ function App() {
             Open original page <ExternalLink />
           </a>
         </div>
+      )}
+      {exportChat && (
+        <ExportDialog
+          chat={exportChat}
+          close={() => setExportChat(undefined)}
+        />
       )}
       {modal && (
         <dialog ref={dialog} onCancel={() => setModal(undefined)}>

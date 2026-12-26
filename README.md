@@ -12,6 +12,7 @@ WebMind AI lets you ask questions about public websites and check the passages b
 | Interactive citations | Open a side panel with the passage, page title when available, domain, and original link. |
 | Conversational memory | Ask follow-ups that refer to earlier answers. WebMind uses up to five recent exchanges to clarify your question. |
 | Answer controls | Watch answers stream, stop generation, regenerate a response, copy it, or rate it. |
+| Export conversations | Choose **Export** in the chat header or Recents menu to download a PDF, Markdown or plain text file with numbered source links and passages. |
 | Saved conversations | Search questions and answers, reopen chats, and pin, rename, or delete conversations. Gemini suggests a title after the first exchange. |
 | Persistent indexing | Reuse indexed pages across chats and restarts. Select **Refresh websites** to fetch updated content. |
 

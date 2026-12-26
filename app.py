@@ -16,6 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from webmind import chat_store as store
 from webmind.comparison import compare
+from webmind.exports import download
 from webmind.crawler import CrawlError, crawl
 from webmind.research import ask, build_index, chat_model, parse_urls
 
@@ -44,6 +45,13 @@ def find(ident):
 def chats():
     with lock:
         return store.conversations()
+
+
+@app.get("/api/chats/{ident}/export/{fmt}")
+def export_chat(ident: str, fmt: str):
+    with lock:
+        chat = find(ident)
+    return download(chat, fmt)
 
 
 class Changes(BaseModel):

@@ -1,3 +1,4 @@
+import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   Orbit,
@@ -454,6 +455,7 @@ export function Sidebar({
   );
 }
 export function ChatHeader({
+  onExport,
   sidebar,
   show,
   count,
@@ -463,6 +465,7 @@ export function ChatHeader({
   show: () => void;
   count: number;
   name?: string;
+  onExport?: () => void;
 }) {
   return (
     <header>
@@ -478,6 +481,17 @@ export function ChatHeader({
           ? count + " source" + (count === 1 ? "" : "s")
           : "No sources yet"}
       </small>
+      {onExport && (
+        <button
+          className="export"
+          aria-label="Export conversation"
+          title="Export conversation"
+          onClick={onExport}
+        >
+          <Download />
+          <span>Export</span>
+        </button>
+      )}
     </header>
   );
 }
