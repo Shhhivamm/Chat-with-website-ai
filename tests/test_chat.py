@@ -95,6 +95,31 @@ class ApiTests(unittest.TestCase):
         self.client.delete("/api/chats/" + chat["id"])
         self.assertFalse(chat_store.conversations())
 
+    @patch("app.build_index")
+    def test_workspaces(self, build):
+        build.return_value.notice = ""
+        chat_store.save_chat("old", self.urls, [dict(question="Topic", answer="Answer", sources=[])])
+        api = "/api/workspaces"
+        self.assertEqual(self.client.get(api).json()[0]["urls"], self.urls)
+        project = self.client.post(api, json={"name": "Research"}).json()["id"]
+        self.assertEqual(self.client.post(api, json={"name":" research "}).status_code, 409)
+        self.client.patch(api+"/"+project, json={"name":"New name"})
+        extra = "https://example.org/new"
+        self.client.post("/api/pages", json={"urls":[extra], "workspace":project})
+        general, research = self.client.get(api).json()
+        self.assertEqual(general["urls"], self.urls)
+        self.assertEqual(research["name"], "New name")
+        self.assertEqual(research["urls"], [extra])
+        self.client.patch("/api/chats/old", json={"workspace":project})
+        self.assertEqual(self.client.get("/api/chats").json()[0]["workspace"],project)
+        self.assertEqual(self.client.post("/api/ask", json={
+            "urls":self.urls,"ident":"old","question":"More?"}).status_code,409)
+        self.client.request("DELETE",api+"/"+project+"/sources",json={"url":self.urls[0]})
+        self.assertEqual(self.client.get("/api/chats").json()[0]["urls"], self.urls)
+        self.client.delete(api+"/"+project)
+        self.assertEqual(self.client.get("/api/chats").json()[0]["workspace"],"general")
+        self.assertIn(extra,self.client.get(api).json()[0]["urls"])
+
 class CancellationTests(unittest.IsolatedAsyncioTestCase):
     async def test_cancel_during_model_stream(self):
         from app import Question, answer, stop_generation, generations
@@ -107,7 +132,8 @@ class CancellationTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 closed.set()
 
-        with patch("app.key", return_value="test"), patch("app.open_index") as index, \
+        with TemporaryDirectory() as tmp, patch.object(chat_store, "FOLDER", Path(tmp)), \
+                patch("app.key", return_value="test"), patch("app.open_index") as index, \
                 patch("app.chat_model") as model, patch("app.store.save_chat") as save:
             model.return_value.astream = chunks
             index.return_value.notice = ""

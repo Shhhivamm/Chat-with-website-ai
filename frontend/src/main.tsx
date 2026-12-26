@@ -1,4 +1,10 @@
-import { Download } from "lucide-react";
+import {
+  ProjectDialog,
+  ProjectPicker,
+  type Project,
+  type ProjectAction,
+} from "./Projects";
+import { Download, FolderInput } from "lucide-react";
 import { ExportDialog } from "./ExportDialog";
 import { ChatContainer, ChatMessage } from "./Conversation";
 import "@fontsource-variable/geist";
@@ -64,6 +70,7 @@ function ChatHistory({
   select,
   modify,
   setModal,
+  move,
   onExport,
 }: {
   list: Chat[];
@@ -74,6 +81,7 @@ function ChatHistory({
   id?: string;
   select: (c: Chat) => void;
   modify: (c: Chat, d: object) => void;
+  move: (c: Chat) => void;
   onExport: (c: Chat) => void;
   setModal: (m: { chat: Chat; delete: boolean }) => void;
 }) {
@@ -142,6 +150,10 @@ function ChatHistory({
                   <button onClick={() => modify(c, { pinned: !c.pinned })}>
                     {c.pinned ? <PinOff /> : <Pin />}
                     {c.pinned ? "Unpin" : "Pin"}
+                  </button>
+                  <button onClick={() => move(c)}>
+                    <FolderInput />
+                    Move chat
                   </button>
                   <button onClick={() => onExport(c)}>
                     <Download />
@@ -284,6 +296,13 @@ function App() {
   useEffect(() => {
     localStorage.setItem("webmind.language", language);
   }, [language]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectId, setProjectId] = useState(
+    () => localStorage.getItem("webmind.project") || "general",
+  );
+  const [projectAction, setProjectAction] = useState<ProjectAction>();
+  const current = projects.find((p) => p.id === projectId) || projects[0];
+  const workspace = current?.id || "general";
   const [chats, setChats] = useState<Chat[]>([]);
   const [id, setId] = useState<string>();
   const chat = chats.find((c) => c.id === id);
@@ -322,7 +341,23 @@ function App() {
   const [copied, setCopied] = useState<number>();
   const bottom = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  async function syncProjects() {
+    setProjects(await (await request("workspaces")).json());
+  }
+  function switchProject(next: string) {
+    select();
+    setProjectId(next);
+    localStorage.setItem("webmind.project", next);
+    setSearch("");
+    setUrls([]);
+    setRaw("");
+    setDeep(false);
+    setRefresh(false);
+    setMenu(undefined);
+    setSidebar(true);
+  }
   async function sync() {
+    await syncProjects();
     setChats(await (await request("chats")).json());
   }
   useEffect(() => {
@@ -402,7 +437,7 @@ function App() {
     setUrls(next);
     setRaw(next.join("\n"));
     setDeep(false);
-    setNotice("Source removed from this workspace");
+    setNotice("Source detached from this chat");
   }
   async function load() {
     const entries = raw
@@ -420,7 +455,7 @@ function App() {
     try {
       const result = await stream(
         "pages",
-        { urls: raw.split("\n"), deep, depth, limit, refresh },
+        { workspace, urls: raw.split("\n"), deep, depth, limit, refresh },
         (status) =>
           setBusy(
             status.startsWith("Opening ")
@@ -431,6 +466,7 @@ function App() {
       if (urls.length && JSON.stringify(urls) !== JSON.stringify(result.urls))
         select();
       setUrls(result.urls!);
+      await syncProjects();
       setRefresh(false);
       setNotice(
         (result.notice || "Ready to chat") +
@@ -473,6 +509,7 @@ function App() {
         "ask",
         {
           urls,
+          workspace,
           ident: id,
           question,
           retry,
@@ -506,12 +543,14 @@ function App() {
       setBusy("");
     }
   }
-  const list = chats.filter((c) =>
-    [title(c), ...c.history.flatMap((t) => [t.question, t.answer])]
-      .join(" ")
-      .toLowerCase()
-      .includes(search.toLowerCase()),
-  );
+  const list = chats
+    .filter((c) => c.workspace === workspace)
+    .filter((c) =>
+      [title(c), ...c.history.flatMap((t) => [t.question, t.answer])]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.toLowerCase()),
+    );
   const displayed: Turn[] =
     pending && pending.retry === undefined
       ? [...turns, { question: pending.question, answer: "", sources: [] }]
@@ -533,8 +572,16 @@ function App() {
           setRaw("");
           setDeep(false);
         }}
-        busy={!!busy}
+        busy={!!busy || !current}
       >
+        {current && (
+          <ProjectPicker
+            current={current}
+            projects={projects}
+            choose={switchProject}
+            open={setProjectAction}
+          />
+        )}
         <SourceManager
           {...{
             raw,
@@ -570,6 +617,7 @@ function App() {
             select,
             modify,
             setModal,
+            move: setProjectAction,
             onExport: setExportChat,
             id,
           }}
@@ -689,6 +737,30 @@ function App() {
             Open original page <ExternalLink />
           </a>
         </div>
+      )}
+      {projectAction && current && (
+        <ProjectDialog
+          action={projectAction}
+          current={current}
+          projects={projects}
+          active={urls}
+          close={() => setProjectAction(undefined)}
+          done={async (next) => {
+            await sync();
+            if (projectAction === "sources") return;
+            if (next) switchProject(next);
+            if (typeof projectAction === "object") select(projectAction);
+            setProjectAction(undefined);
+          }}
+          useSites={(sites) => {
+            select();
+            setUrls(sites);
+            setRaw(sites.join("\n"));
+            setDeep(false);
+            setRefresh(false);
+            setProjectAction(undefined);
+          }}
+        />
       )}
       {exportChat && (
         <ExportDialog

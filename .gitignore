@@ -31,3 +31,5 @@ env/
 
 frontend/node_modules/
 frontend/dist/
+/chat_logs/settings.json
+/chat_logs/settings.tmp

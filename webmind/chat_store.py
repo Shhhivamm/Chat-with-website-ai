@@ -70,7 +70,7 @@ def conversations():
             chat["snapshots"] = []
             visible.append(chat)
     entries = [
-        dict(chat, title=meta.get("title") or conversation_title(chat["history"][0]), pinned=bool(meta.get("pinned")))
+        dict(chat, workspace=meta.get("workspace", "general"), title=meta.get("title") or conversation_title(chat["history"][0]), pinned=bool(meta.get("pinned")))
         for chat in visible if not (meta := settings.get(chat["id"], {})).get("deleted")
     ]
     return sorted(entries, key=lambda chat: chat["pinned"], reverse=True)
@@ -98,6 +98,7 @@ def update_chat(ident, **changes):
 
 
 def write_settings(settings):
+    FOLDER.mkdir(exist_ok=True)
     pending = FOLDER / "settings.tmp"
     pending.write_text(json.dumps(settings, ensure_ascii=False), encoding="utf-8")
     pending.replace(FOLDER / "settings.json")
@@ -111,3 +112,16 @@ def delete_chat(chat):
     for ident in identifiers:
         settings.pop(ident, None)
     write_settings(settings)
+
+def workspace_settings():
+    """Seed existing installations once, including URLs from pre-workspace chats."""
+    settings = chat_settings()
+    if "_workspaces" not in settings:
+        urls = list(dict.fromkeys(url for chat in conversations() for url in chat["urls"]))
+        settings["_workspaces"] = {"general": {"name": "General", "urls": urls}}
+        write_settings(settings)
+    return settings
+
+
+def add_sources(project, urls):
+    project["urls"] = list(dict.fromkeys([*project["urls"], *urls]))

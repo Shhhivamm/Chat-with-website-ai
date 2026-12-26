@@ -121,3 +121,13 @@ Pop-Location
 ## Answer languages
 
 Use the language selector next to Send. **Auto** follows your question or a language you explicitly request. Select **English**, **हिन्दी** (Devanagari), or **Hinglish** (Roman script) to choose the response language independently of the question. Your browser remembers this setting. It applies to new answers, regenerations, comparisons, suggested follow-ups and new chat titles. Citations preserve the original website text.
+
+## Research workspaces
+
+Use the folder button in the sidebar to create a workspace. Existing conversations and their saved URLs start in **General**. The workspace selector filters Recents, search and saved websites. The browser remembers the last project you selected.
+
+- Loading websites saves the indexed URLs in the active workspace. Choose **Saved sites**, select pages, then choose **Start chat** to reuse them.
+- Choose **Move chat** from a conversation’s menu to move it and copy its source links to another workspace.
+- Removing a saved link preserves the original conversation and citations. Removing a workspace moves its chats and saved links to General.
+
+Workspaces organize local research. They share the underlying page index, and each chat retrieves evidence from its selected URLs. Workspace membership and saved links live in `chat_logs/settings.json`.

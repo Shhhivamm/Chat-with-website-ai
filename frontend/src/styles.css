@@ -1047,3 +1047,70 @@ footer .language {
     padding: 0;
   }
 }
+.projectPicker {
+  margin: 16px 0;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.projectName,
+.projectTools,
+.savedSite,
+.projectButtons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.projectName > svg {
+  color: var(--accent);
+}
+.projectName select,
+.projectDialog select {
+  background: var(--surface);
+  color: inherit;
+  min-width: 0;
+  flex: 1;
+  border: 1px solid var(--line);
+  padding: 8px;
+  border-radius: 9px;
+  font: inherit;
+}
+.projectTools {
+  font-size: 13px;
+  color: var(--muted);
+}
+.projectTools button:first-child {
+  margin-right: auto;
+}
+.projectTools svg {
+  width: 15px;
+}
+.projectDialog {
+  max-height: 85dvh;
+  width: min(460px, 94vw);
+}
+.projectDialog fieldset {
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+.projectDialog input[type="checkbox"] {
+  width: auto;
+  flex: none;
+  margin: 0;
+}
+.savedSite {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+}
+.savedSite label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.projectButtons {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+.rail fieldset {
+  padding-bottom: 230px;
+}

@@ -8,6 +8,7 @@ export type Turn = {
   feedback?: string;
 };
 export type Chat = {
+  workspace: string;
   date: string;
   id: string;
   title?: string;
