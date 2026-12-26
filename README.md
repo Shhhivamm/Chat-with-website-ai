@@ -1,32 +1,118 @@
 # WebMind AI
 
-WebMind AI uses a React and TypeScript frontend and a local FastAPI server. Run commands from the project root in PowerShell with Python 3.12 and Node.js 22 installed. Put GOOGLE_API_KEY in the root .env file. Optional overrides are GEMINI_MODEL and EMBEDDING_MODEL.
+WebMind AI lets you ask questions about public websites and check the passages behind each answer. Load a single article, follow links across a site, or compare several pages side by side. Click a numbered citation to read the saved excerpt and open the original page.
 
-## Initial setup
+## Features
 
-    python -m venv .venv
-    .\.venv\Scripts\python.exe -m pip install -r requirement.txt
-    Push-Location frontend
-    npm.cmd ci
-    npm.cmd run build
-    Pop-Location
+| Feature | What you can do |
+| --- | --- |
+| Website chat | Ask questions, summarize pages, explain key concepts, or generate study questions. |
+| Deep crawl | Start from one URL and follow links on the same origin. Set a limit of 2–20 pages and a depth of 1–4 links. |
+| Website comparison | Compare the loaded pages in a table with a column for each page and citations in individual cells. |
+| Interactive citations | Open a side panel with the passage, page title when available, domain, and original link. |
+| Conversational memory | Ask follow-ups that refer to earlier answers. WebMind uses up to five recent exchanges to clarify your question. |
+| Answer controls | Watch answers stream, stop generation, regenerate a response, copy it, or rate it. |
+| Saved conversations | Search questions and answers, reopen chats, and pin, rename, or delete conversations. Gemini suggests a title after the first exchange. |
+| Persistent indexing | Reuse indexed pages across chats and restarts. Select **Refresh websites** to fetch updated content. |
 
-## Start the app
+## How it works
 
-    .\.venv\Scripts\python.exe app.py
+WebMind AI uses **retrieval-augmented generation (RAG)**. It searches the pages you selected for relevant passages and sends those passages to Gemini along with your question.
 
-Open http://127.0.0.1:8000. FastAPI serves the compiled frontend and the API. For live frontend development, leave the API running and run npm.cmd run dev from frontend in another terminal. Open the URL printed by Vite. Rebuild after frontend edits to update the app on port 8000.
+[![WebMind AI architecture showing the browser, React interface, FastAPI server, website ingestion, retrieval, and external services](docs/webmind-architecture.png)](docs/webmind-architecture.png)
 
-## Website chat
+*Click the diagram to view it at full size. The smaller package labels are part of the supplied illustration. The steps below describe the implementation in this repository.*
 
-Load one trusted public URL per line or enable Deep crawl for one starting page. The server fetches submitted pages and sends content and questions to Gemini. Follow-ups use up to five exchanges. Click a numbered citation to read the saved passage and open its source.
+1. **Collect pages.** The React client sends URLs to FastAPI. In deep crawl mode, the crawler checks robots.txt, follows same-origin links breadth-first, and skips duplicate links and unsupported content.
+2. **Build the index.** LangChain splits page text into passages of up to 1,000 characters with up to 150 characters of overlap. Gemini converts each passage into a numerical vector called an embedding. Chroma stores the vectors, text, and source metadata locally.
+3. **Find evidence.** For follow-ups, Gemini uses recent conversation history to turn the question into a standalone search query. WebMind retrieves up to six matching passages across the active pages. For comparisons, it retrieves up to four passages **per page** so each source gets considered.
+4. **Generate and cite.** Gemini returns an answer with references to the retrieved passages. WebMind checks the passage numbers and turns them into clickable citations. A comparison cell with no valid supporting passage displays **No evidence found**.
+5. **Save the conversation.** Completed answers, questions, excerpts, and source URLs are saved together. Reopening a chat restores the conversation and reuses available indexes for subsequent questions.
 
-Recents reads local conversations from chat_logs. Chroma indexes in .webmind are shared across conversations. Enable Refresh from websites to re-index pages. Deleting a chat removes its conversation files. Page indexes are stored separately.
+## Run locally
 
-## Verification
+Use Python 3.12, Node.js 22 with npm, and a Google Gemini API key. Run these commands from the project root in Windows PowerShell.
 
-    .\.venv\Scripts\python.exe -m unittest discover -s tests
-    Push-Location frontend
-    npm.cmd run build
-    Pop-Location
+### 1. Install dependencies and build the interface
 
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirement.txt
+Push-Location frontend
+npm.cmd ci
+npm.cmd run build
+Pop-Location
+```
+
+### 2. Configure Gemini
+
+Create a file named `.env` in the project root and set your API key.
+
+```dotenv
+GOOGLE_API_KEY=your_gemini_api_key
+```
+
+The optional variables `GEMINI_MODEL` and `EMBEDDING_MODEL` override the defaults in [webmind/research.py](webmind/research.py).
+
+### 3. Start WebMind AI
+
+```powershell
+.\.venv\Scripts\python.exe app.py
+```
+
+Open [WebMind AI](http://127.0.0.1:8000). FastAPI serves both the compiled frontend and the API. Press **Ctrl+C** in the terminal to stop the server.
+
+## Try a comparison
+
+1. Paste these URLs into **Website sources**, one per line, with **Deep crawl** turned off.
+
+   ```text
+   https://www.python.org/
+   https://www.rust-lang.org/
+   ```
+
+2. Select **Load websites** and wait for **Ready to chat**.
+3. Type *Which use cases and language features does each homepage emphasize?* and select **Compare websites**.
+4. Click a citation in each column to check the evidence against the original page.
+
+For a single-site walkthrough, enter one URL, enable **Deep crawl**, and choose the page and depth limits. The defaults are five pages and two link levels. Pages that require sign-in or JavaScript rendering may provide little readable text.
+
+## Data and privacy
+
+The server fetches the public URLs you submit. It sends page text to Google for embeddings and sends questions, relevant passages, and recent context to Gemini for answers. Use trusted public pages.
+
+| Location | Contents |
+| --- | --- |
+| `chat_logs/` | Local conversations, cited excerpts, feedback, and chat settings |
+| `.webmind/` | Persistent Chroma indexes and page metadata shared across chats |
+| `.env` | Local API credentials and optional model settings |
+
+Deleting a chat removes its saved conversation files. Shared website indexes are retained for reuse. A citation shows the excerpt saved with the answer, which may differ from the current live page.
+
+## Development
+
+| Path | Responsibility |
+| --- | --- |
+| [frontend/src/](frontend/src/) | React, TypeScript, chat controls, source management, and citation panels |
+| [app.py](app.py) | FastAPI routes, streaming, cancellation, and serving the built frontend |
+| [webmind/crawler.py](webmind/crawler.py) | Link discovery and HTML extraction |
+| [webmind/research.py](webmind/research.py) | Indexing, retrieval, Gemini prompts, and citation validation |
+| [webmind/comparison.py](webmind/comparison.py) | Per-page evidence and comparison tables |
+| [webmind/chat_store.py](webmind/chat_store.py) | Conversation storage, titles, pinning, and deletion |
+| [tests/](tests/) | Backend and API tests |
+
+For live frontend development, keep FastAPI running and start Vite in a second terminal. Open the local URL printed by Vite.
+
+```powershell
+Set-Location frontend
+npm.cmd run dev
+```
+
+Run the backend tests and rebuild the frontend from the project root.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+Push-Location frontend
+npm.cmd run build
+Pop-Location
+```
