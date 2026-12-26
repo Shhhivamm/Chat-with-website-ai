@@ -13,6 +13,7 @@ import { createRoot } from "react-dom/client";
 
 import {
   ArrowUp,
+  Square,
   Check,
   ChevronDown,
   Ellipsis,
@@ -162,6 +163,8 @@ function ChatComposer({
   input,
   setInput,
   busy,
+  stop,
+  stopping,
   ask,
   showSources,
 }: {
@@ -169,6 +172,8 @@ function ChatComposer({
   input: string;
   setInput: (s: string) => void;
   busy: string;
+  stop?: () => void;
+  stopping: boolean;
   ask: (s: string) => void;
   showSources: () => void;
 }) {
@@ -215,13 +220,26 @@ function ChatComposer({
             <Link2 />
             {urls.length ? urls.length + " attached" : "Add sources"}
           </button>
-          <button
-            className="primary"
-            aria-label="Send"
-            disabled={!input.trim() || !!busy || !urls.length}
-          >
-            <ArrowUp />
-          </button>
+          {stop ? (
+            <button
+              type="button"
+              className="primary stop"
+              aria-label="Stop generation"
+              title="Stop generation"
+              disabled={stopping}
+              onClick={stop}
+            >
+              <Square size={16} fill="currentColor" />
+            </button>
+          ) : (
+            <button
+              className="primary"
+              aria-label="Send"
+              disabled={!input.trim() || !!busy || !urls.length}
+            >
+              <ArrowUp />
+            </button>
+          )}
         </div>
       </form>
       <small>
@@ -390,6 +408,22 @@ function App() {
       setBusy("");
     }
   }
+  const generation = useRef<string | undefined>(undefined);
+  const stopRequested = useRef(false);
+  const [stopping, setStopping] = useState(false);
+  function stop() {
+    stopRequested.current = true;
+    setStopping(true);
+    const current = generation.current;
+    if (current)
+      request("generations/" + current + "/stop", "POST").catch(() => {
+        if (generation.current === current) {
+          stopRequested.current = false;
+          setStopping(false);
+          setError("Unable to stop generation. Please try again.");
+        }
+      });
+  }
   async function ask(question: string, retry?: number) {
     question = question.trim();
     if (!question || busy || !urls.length) return;
@@ -404,13 +438,25 @@ function App() {
         "ask",
         { urls, ident: id, question, retry },
         setBusy,
+        (current) => {
+          generation.current = current;
+          if (stopRequested.current) stop();
+        },
       );
+      if (result.stopped) {
+        if (retry === undefined) setInput(question);
+        setNotice("Generation stopped");
+        return;
+      }
       await sync();
       setId(result.ident);
     } catch (e) {
       setError(friendlyError(e));
       if (retry === undefined) setInput(question);
     } finally {
+      generation.current = undefined;
+      stopRequested.current = false;
+      setStopping(false);
       setPending(undefined);
       setBusy("");
     }
@@ -544,7 +590,11 @@ function App() {
           })}
           <div ref={bottom} />
         </ChatContainer>
-        <ChatComposer {...{ urls, input, setInput, busy, ask, showSources }} />
+        <ChatComposer
+          stop={pending ? stop : undefined}
+          stopping={stopping}
+          {...{ urls, input, setInput, busy, ask, showSources }}
+        />
       </main>
       {(error || notice) && (
         <ToastNotification

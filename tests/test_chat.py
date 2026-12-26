@@ -1,5 +1,6 @@
+import asyncio
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, patch, AsyncMock
 from langchain_core.documents import Document
 from fastapi.testclient import TestClient
 from pathlib import Path
@@ -11,25 +12,25 @@ from webmind import chat_store
 from webmind.research import ask
 
 
-class ChatTests(unittest.TestCase):
+class ChatTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.index = Mock()
         self.index.similarity_search.return_value = [
             Document(page_content=text, metadata={"source": "https://example.org"})
             for text in ("First passage", "Second passage")]
-        self.model = Mock()
+        self.model = Mock(ainvoke=AsyncMock())
 
-    def test_bad_source(self):
-        self.model.invoke.return_value.content = '[{"text":"No","sources":[3]}]'
+    async def test_bad_source(self):
+        self.model.ainvoke.return_value.content = '[{"text":"No","sources":[3]}]'
         with self.assertRaises(ValueError):
-            ask(self.index, self.model, [], "Question")
+            await ask(self.index, self.model, [], "Question")
 
-    def test_memory_limit(self):
-        self.model.invoke.side_effect = [Mock(content="query"), Mock(content="[]")]
+    async def test_memory_limit(self):
+        self.model.ainvoke.side_effect = [Mock(content="query"), Mock(content="[]")]
         history = [{"question":str(i), "answer":"old" if i == 0 else "recent"} for i in range(6)]
-        result = ask(self.index, self.model, history, "next")
+        result = await ask(self.index, self.model, history, "next")
         self.assertEqual(result["sources"], [])
-        for call in self.model.invoke.call_args_list:
+        for call in self.model.ainvoke.call_args_list:
             self.assertNotIn("old", call.args[0])
             self.assertIn("recent", call.args[0])
 
@@ -59,9 +60,10 @@ class ApiTests(unittest.TestCase):
     def test_stream_and_edit(self, build, model):
         build.return_value.similarity_search.return_value = [
             Document(page_content="Evidence", metadata={"source":self.urls[0], "title":"Site"})]
-        model.return_value.stream.return_value = [
-            Mock(content='{"paragraphs":[{"text":"Fact'),
-            Mock(content='.","sources":[1]}],"questions":["Why?"]}')]
+        async def chunks(prompt):
+            yield Mock(content='{"paragraphs":[{"text":"Fact')
+            yield Mock(content='.","sources":[1]}],"questions":["Why?"]}')
+        model.return_value.astream = chunks
         payload = {"urls":self.urls,"question":"What?"}
         result = self.client.post("/api/ask", json=payload)
         events = [json.loads(line) for line in result.text.splitlines()]
@@ -87,3 +89,29 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(len(chat["history"]),2)
         self.client.delete("/api/chats/" + chat["id"])
         self.assertFalse(chat_store.conversations())
+
+class CancellationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cancel_during_model_stream(self):
+        from app import Question, answer, stop_generation, generations
+        closed = asyncio.Event()
+
+        async def chunks(prompt):
+            try:
+                yield Mock(content='{"paragraphs":[{"text":"Partial')
+                await asyncio.Event().wait()
+            finally:
+                closed.set()
+
+        with patch("app.key", return_value="test"), patch("app.open_index") as index, \
+                patch("app.chat_model") as model, patch("app.store.save_chat") as save:
+            model.return_value.astream = chunks
+            index.return_value.similarity_search.return_value = []
+            response = answer(Question(urls=["https://example.org"], question="Test"))
+            ident = response.headers["X-Generation-ID"]
+            iterator = response.body_iterator
+            self.assertEqual(json.loads(await anext(iterator))["preview"], "Partial")
+            self.assertTrue((await stop_generation(ident))["stopped"])
+            self.assertEqual([json.loads(line) async for line in iterator], [{"stopped":True}])
+            self.assertTrue(closed.is_set())
+            self.assertNotIn(ident, generations)
+            save.assert_not_called()

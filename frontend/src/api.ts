@@ -17,6 +17,7 @@ export type Chat = {
 export const title = (c: Chat) => c.title || c.history[0].question;
 type Message = {
   error?: string;
+  stopped?: boolean;
   status?: string;
   preview?: string;
   urls?: string[];
@@ -39,8 +40,11 @@ export async function stream(
   path: string,
   data: unknown,
   receive: (text: string) => void,
+  onStart?: (id: string) => void,
 ) {
   const r = await request(path, "POST", data);
+  const generation = r.headers.get("X-Generation-ID");
+  if (generation) onStart?.(generation);
   const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   for (;;) {
@@ -52,7 +56,7 @@ export async function stream(
     for (const line of lines) {
       const msg: Message = JSON.parse(line);
       if (msg.error) throw Error(msg.error);
-      if (msg.ident || msg.urls) return msg;
+      if (msg.stopped || msg.ident || msg.urls) return msg;
       receive(msg.preview || msg.status || "");
     }
   }

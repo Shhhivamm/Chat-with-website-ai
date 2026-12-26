@@ -142,6 +142,26 @@ def pages(data: Pages):
     return stream(work)
 
 
+generations: dict[str, asyncio.Task] = {}
+
+
+@app.post("/api/generations/{generation}/stop")
+async def stop_generation(generation: str):
+    task = generations.get(generation)
+    return {"stopped": bool(task and task.cancel())}
+
+
+def open_index(urls, token):
+    # The embedding SDK initializes async clients even during synchronous loading.
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        return build_index(urls, token)
+    finally:
+        loop.close()
+        asyncio.set_event_loop(None)
+
+
 @app.post("/api/ask")
 def answer(data: Question):
     urls, token = data.validated(), key()
@@ -153,24 +173,52 @@ def answer(data: Question):
     if data.retry is not None and data.retry >= len(turns):
         raise HTTPException(400, "Choose an existing answer.")
 
-    def work(emit):
-        index = build_index(urls, token)
+    generation = uuid4().hex
+
+    async def generate(events):
+        index = await asyncio.to_thread(open_index, urls, token)
         question = data.question if data.retry is None else turns[data.retry]["question"]
-        result = ask(index, chat_model(token), turns[:data.retry], question,
-                     preview=lambda text: emit(preview=text))
+        return await ask(index, chat_model(token), turns[:data.retry], question,
+                         preview=lambda text: events.put_nowait({"preview": text}))
+
+    async def body():
+        events = asyncio.Queue()
+        task = asyncio.create_task(generate(events))
+        generations[generation] = task
+        task.add_done_callback(lambda _: events.put_nowait(None))
+        try:
+            while (event := await events.get()) is not None:
+                yield json.dumps(event) + "\n"
+            if task.cancelled():
+                yield '{"stopped":true}\n'
+                return
+            result = task.result()
+            yield json.dumps(commit(result)) + "\n"
+        except Exception as error:
+            code = getattr(error.__cause__ or error, "code", None)
+            message = ("Gemini rate limit reached. Check your quota or retry later." if code == 429
+                       else f"Request failed ({type(error).__name__}). Check the pages and Gemini settings.")
+            yield json.dumps({"error": message}) + "\n"
+        finally:
+            generations.pop(generation, None)
+            task.cancel()
+            if task.done() and not task.cancelled():
+                task.exception()
+
+    def commit(result):
         with lock:
             if chat and find(chat["id"])["history"] != turns:
-                emit(error="This chat changed in another tab. Reload before retrying.")
-                return
+                return {"error": "This chat changed in another tab. Reload before retrying."}
             if data.retry is None:
                 turns.append(result)
             else:
                 turns[data.retry] = result
             ident = chat["id"] if chat and not chat["legacy"] else uuid4().hex
             store.save_chat(ident, urls, turns)
-        emit(ident=ident)
+        return {"ident": ident}
 
-    return stream(work)
+    return StreamingResponse(body(), media_type="application/x-ndjson",
+                             headers={"X-Generation-ID": generation})
 
 
 app.mount("/", StaticFiles(directory=ROOT / "frontend" / "dist", html=True, check_dir=False))
