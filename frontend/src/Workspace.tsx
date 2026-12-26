@@ -19,7 +19,7 @@ import {
   Moon,
   Sun,
   Settings2,
-  MessageSquareText,
+  House,
   Menu,
   AlertCircle,
 } from "lucide-react";
@@ -478,7 +478,14 @@ export function ChatHeader({
           <Menu />
         </button>
       )}
-      <MessageSquareText />
+      <a
+        href="#home"
+        style={{ display: "flex", color: "inherit" }}
+        aria-label="Home and analytics"
+        title="Home and analytics"
+      >
+        <House />
+      </a>
       <strong>{name || "Research chat"}</strong>
       <small className={count ? "ready" : ""}>
         {count

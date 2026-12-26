@@ -1,0 +1,303 @@
+.app.landing {
+  display: block;
+  overflow: auto;
+  background:
+    radial-gradient(ellipse at 74% 32%, #221740, transparent 43%), #090910;
+}
+.homeWrap {
+  width: min(1180px, 90%);
+  margin: auto;
+}
+.landing a {
+  color: inherit;
+  text-decoration: none;
+}
+.homeRow,
+.homeNav > div,
+.homeActions,
+.kicker,
+.landing a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.homeRow {
+  justify-content: space-between;
+  gap: 24px;
+}
+.homeNav {
+  min-height: 88px;
+  border-bottom: 1px solid #ffffff16;
+}
+.homeNav > div {
+  margin-right: auto;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.8px;
+}
+.homeNav em {
+  font-style: normal;
+  color: #af91ff;
+  margin-left: -7px;
+}
+.homeNav .accountButton {
+  width: auto;
+}
+.homeNav button:hover {
+  color: #cfbfff;
+}
+.homeHero {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  padding: 54px 0;
+}
+.homeHero > div:first-child {
+  animation: arrive 0.7s ease-out;
+}
+.kicker {
+  color: #bca5ff;
+  text-transform: uppercase;
+  font-size: 12px;
+  letter-spacing: 1.8px;
+  font-weight: 600;
+}
+.homeHero h1 {
+  font-size: clamp(46px, 6.1vw, 84px);
+  font-weight: 650;
+  line-height: 1.04;
+  letter-spacing: -0.065em;
+  margin: 22px 0;
+}
+.homeHero h1 span {
+  background: linear-gradient(105deg, #d9ccff, #9867ff, #98bbff);
+  background-clip: text;
+  color: transparent;
+}
+.homeHero p {
+  max-width: 490px;
+  font-size: 18px;
+  color: #b6b4c6;
+  line-height: 1.7;
+}
+.homeActions {
+  margin-top: 32px;
+}
+.landing .homePrimary,
+.homeActions a {
+  display: inline-flex;
+  width: fit-content;
+  padding: 13px 23px;
+  border-radius: 12px;
+  border: 1px solid #ffffff30;
+  font-weight: 550;
+}
+.landing .homePrimary {
+  background: linear-gradient(110deg, #8856fa, #6838d7);
+  box-shadow: 0 5px 32px #7032eb38;
+  color: white;
+}
+.landing .homePrimary:hover,
+.homeActions a:hover {
+  filter: brightness(1.18);
+}
+.homeNav .homePrimary {
+  padding: 9px 17px;
+}
+.planet {
+  position: relative;
+  background: radial-gradient(
+    closest-side,
+    #271952 36%,
+    #6e45ea36 65%,
+    transparent
+  );
+}
+.planet canvas {
+  display: block;
+  width: 100%;
+}
+.planet i {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  left: 14%;
+  top: 19%;
+  width: 9%;
+  aspect-ratio: 1;
+  border-radius: 30%;
+  background: linear-gradient(145deg, #56379b, #1b1435);
+  color: #e5dcff;
+  border: 1px solid #ba96ff88;
+  box-shadow: 0 0 32px #9054ff55;
+  animation: float 5s infinite ease-in-out alternate;
+}
+.planet i svg {
+  width: 50%;
+  height: 50%;
+}
+.planet i:nth-child(3) {
+  left: 80%;
+  top: 60%;
+  animation-delay: -3s;
+}
+.planet i:last-child {
+  left: 25%;
+  top: 78%;
+  animation-delay: -2s;
+}
+@keyframes float {
+  to {
+    transform: translateY(-12px) rotate(8deg);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+#features,
+#analytics {
+  border-top: 1px solid #ffffff16;
+  padding: 50px 0 70px;
+}
+.landing h2 {
+  font-size: clamp(30px, 3vw, 44px);
+  letter-spacing: -0.045em;
+  margin: 8px 0 28px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.featureGrid,
+.metrics,
+.homePanels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+.featureGrid > div,
+.metrics > div,
+.homePanels > div,
+#analytics select {
+  padding: 26px;
+  border-radius: 18px;
+  background: #181624be;
+  border: 1px solid #ffffff15;
+  color: #b5b2c5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  transition: 0.25s;
+}
+.featureGrid > div:hover {
+  transform: translateY(-4px);
+  border-color: #a586ff80;
+}
+.featureGrid svg {
+  color: #bb9eff;
+  width: 28px;
+  height: 28px;
+}
+.homeWrap h3 {
+  color: white;
+  margin: 15px 0 8px;
+  font-size: 19px;
+}
+.metrics {
+  grid-template-columns: repeat(4, 1fr);
+}
+.metrics strong {
+  display: block;
+  font-size: 34px;
+  color: white;
+}
+.homePanels {
+  grid-template-columns: 1fr 1fr;
+  margin: 16px 0 26px;
+}
+.homePanels h3 {
+  margin: 0 0 20px;
+}
+.homePanels a {
+  justify-content: space-between;
+  padding: 7px 0;
+}
+.homePanels span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.homePanels a:hover {
+  color: var(--accent);
+}
+.meter {
+  height: 6px;
+  background: linear-gradient(90deg, #7942fe, #c5acff);
+  border-radius: 6px;
+  margin: 5px 0 12px;
+}
+#analytics select {
+  padding: 12px;
+  max-width: 100%;
+  background: #191623;
+  color: white;
+}
+@media (max-width: 800px) {
+  .homeHero,
+  .homePanels,
+  .featureGrid {
+    grid-template-columns: 1fr;
+  }
+  .homeHero {
+    text-align: center;
+    padding: 44px 0 6px;
+  }
+  .homeHero p {
+    font-size: 16px;
+    margin: auto;
+  }
+  .homeHero h1 {
+    font-size: clamp(40px, 12vw, 72px);
+  }
+  .homeActions,
+  .homeHero .kicker {
+    justify-content: center;
+  }
+  .planet {
+    width: min(100%, 440px);
+    margin: 10px auto;
+  }
+  .homeNav {
+    gap: 12px;
+    min-height: 72px;
+    font-size: 14px;
+  }
+  .homeNav > div {
+    font-size: 17px;
+  }
+  .homeNav > button:nth-child(2),
+  .homeNav .accountButton span,
+  .homeNav .accountButton svg:last-child,
+  .homeNav .homePrimary svg {
+    display: none;
+  }
+  .homeNav .homePrimary {
+    padding: 8px 12px;
+  }
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .metrics > div {
+    padding: 15px;
+  }
+  #analytics .homeRow {
+    display: block;
+    margin-bottom: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

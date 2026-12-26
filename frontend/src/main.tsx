@@ -1,3 +1,4 @@
+import { Home } from "./Home";
 import { AccountGate, type Profile } from "./Account";
 import {
   ProjectDialog,
@@ -362,10 +363,21 @@ function App({ profile }: { profile: Profile }) {
   }
   async function sync() {
     await syncProjects();
-    setChats(await (await request("chats")).json());
+    const saved: Chat[] = await (await request("chats")).json();
+    setChats(saved);
+    return saved;
   }
   useEffect(() => {
-    sync().catch((e) => setError(e.message));
+    const resume = location.hash.split("/")[1];
+    sync()
+      .then((saved) => {
+        const chat = saved.find((c) => c.id === resume);
+        if (chat) {
+          switchProject(chat.workspace);
+          select(chat);
+        }
+      })
+      .catch((e) => setError(e.message));
   }, []);
   useEffect(() => {
     if (!profile.user || busy || modal || projectAction) return;
@@ -825,6 +837,20 @@ function App({ profile }: { profile: Profile }) {
     </div>
   );
 }
+function Site({ profile }: { profile: Profile }) {
+  const [route, setRoute] = useState(location.hash);
+  useEffect(() => {
+    const change = () => setRoute(location.hash);
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
+  if (
+    route.split("/")[0] === "#workspace" &&
+    (profile.user || !profile.required)
+  )
+    return <App key={route} profile={profile} />;
+  return <Home profile={profile} />;
+}
 createRoot(document.getElementById("root")!).render(
-  <AccountGate>{(profile) => <App profile={profile} />}</AccountGate>,
+  <AccountGate>{(profile) => <Site profile={profile} />}</AccountGate>,
 );

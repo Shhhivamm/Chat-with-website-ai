@@ -40,12 +40,6 @@ export function AccountGate({
         )}
       </div>
     );
-  if (profile.required && !profile.user)
-    return (
-      <div className="app dark accountGate">
-        <AccountForm profile={profile} />
-      </div>
-    );
   return children(profile);
 }
 
@@ -54,14 +48,16 @@ function sessionChanged() {
   location.reload();
 }
 
-function AccountForm({
+export function AccountForm({
+  initialRegister = false,
   profile,
   close,
 }: {
   profile: Profile;
+  initialRegister?: boolean;
   close?: () => void;
 }) {
-  const [register, setRegister] = useState(false);
+  const [register, setRegister] = useState(initialRegister);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(e: React.FormEvent<HTMLFormElement>) {
