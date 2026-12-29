@@ -11,6 +11,7 @@ import {
   ChartNoAxesColumn,
   Link2,
   MessageCircle,
+  CirclePlay,
 } from "lucide-react";
 import { AccountForm, AccountMenu, type Profile } from "./Account";
 import { BrandLogo, ThemeToggle, useTheme } from "./Workspace";
@@ -310,10 +311,17 @@ export function Home({ profile }: { profile: Profile }) {
                   <button className="homePrimary" onClick={() => open(true)}>
                     Get started <ArrowRight />
                   </button>
-                  {!profile.required && <a href="#workspace">Try locally</a>}
                 </>
               )}
+              <a href="#demo">
+                <CirclePlay /> Try Demo
+              </a>
             </div>
+            {!user && !profile.required && (
+              <a className="localWorkspace" href="#workspace">
+                Open local workspace <ArrowRight />
+              </a>
+            )}
           </div>
           <Planet />
         </div>

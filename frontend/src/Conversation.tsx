@@ -2,6 +2,8 @@ import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import {
   ChevronDown,
+  ExternalLink,
+  X,
   ArrowUpRight,
   Copy,
   Check,
@@ -55,8 +57,9 @@ type MessageProps = {
   busy: string;
   last: boolean;
   hasSources: boolean;
+  guided?: boolean;
   ask: (q: string, retry?: number) => void;
-  rate: (data: object) => void;
+  rate: (data: { position: number; feedback: string | null }) => void;
   setSource: (source: Source & { number: number }) => void;
   setError: (error: string) => void;
   copied?: number;
@@ -69,6 +72,7 @@ export function ChatMessage({
   busy,
   last,
   hasSources,
+  guided,
   ask,
   rate,
   setSource,
@@ -124,13 +128,15 @@ export function ChatMessage({
                 >
                   {copied === i ? <Check /> : <Copy />}
                 </button>
-                <button
-                  title="Regenerate"
-                  disabled={!hasSources || !!busy}
-                  onClick={() => ask(turn.question, i)}
-                >
-                  <RefreshCw />
-                </button>
+                {!guided && (
+                  <button
+                    title="Regenerate"
+                    disabled={!hasSources || !!busy}
+                    onClick={() => ask(turn.question, i)}
+                  >
+                    <RefreshCw />
+                  </button>
+                )}
                 {["up", "down"].map((v) => (
                   <button
                     key={v}
@@ -161,5 +167,28 @@ export function ChatMessage({
         </div>
       </div>
     </article>
+  );
+}
+
+export function SourceDrawer({
+  source,
+  close,
+}: {
+  source: Source & { number: number };
+  close: () => void;
+}) {
+  return (
+    <div className="drawer">
+      <button aria-label="Close source" onClick={close}>
+        <X />
+      </button>
+      <b>Source [{source.number}]</b>
+      <h2>{source.title || new URL(source.url).hostname}</h2>
+      <small>{new URL(source.url).hostname}</small>
+      <blockquote>{source.excerpt}</blockquote>
+      <a href={source.url} target="_blank" rel="noreferrer">
+        Open original page <ExternalLink />
+      </a>
+    </div>
   );
 }

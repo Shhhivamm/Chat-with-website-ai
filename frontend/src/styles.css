@@ -1240,3 +1240,29 @@ footer .language {
     gap: 8px;
   }
 }
+
+.demoExit,
+.demoIntro {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.demoExit {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 550;
+  margin-right: auto;
+  white-space: nowrap;
+}
+.demoIntro {
+  margin-bottom: 22px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--wash);
+  color: var(--muted);
+  font-size: 14px;
+}
+.demoIntro b {
+  color: var(--ink);
+  font-size: 16px;
+}

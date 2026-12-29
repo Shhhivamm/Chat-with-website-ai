@@ -1,3 +1,4 @@
+import { Demo } from "./Demo";
 import { Home } from "./Home";
 import { AccountGate, type Profile } from "./Account";
 import {
@@ -8,7 +9,7 @@ import {
 } from "./Projects";
 import { Download, FolderInput } from "lucide-react";
 import { ExportDialog } from "./ExportDialog";
-import { ChatContainer, ChatMessage } from "./Conversation";
+import { SourceDrawer, ChatContainer, ChatMessage } from "./Conversation";
 import "@fontsource-variable/geist";
 import {
   Sidebar,
@@ -30,7 +31,6 @@ import {
   Check,
   ChevronDown,
   Ellipsis,
-  ExternalLink,
   Link2,
   PenLine,
   Pin,
@@ -736,21 +736,7 @@ function App({ profile }: { profile: Profile }) {
         />
       )}
       {source && (
-        <div className="drawer">
-          <button
-            aria-label="Close source"
-            onClick={() => setSource(undefined)}
-          >
-            <X />
-          </button>
-          <b>Source [{source.number}]</b>
-          <h2>{source.title || new URL(source.url).hostname}</h2>
-          <small>{new URL(source.url).hostname}</small>
-          <blockquote>{source.excerpt}</blockquote>
-          <a href={source.url} target="_blank" rel="noreferrer">
-            Open original page <ExternalLink />
-          </a>
-        </div>
+        <SourceDrawer source={source} close={() => setSource(undefined)} />
       )}
       {projectAction && current && (
         <ProjectDialog
@@ -828,6 +814,7 @@ function Site({ profile }: { profile: Profile }) {
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
+  if (route === "#demo") return <Demo />;
   if (
     route.split("/")[0] === "#workspace" &&
     (profile.user || !profile.required)

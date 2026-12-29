@@ -370,3 +370,26 @@
     display: none;
   }
 }
+
+.landing .localWorkspace {
+  width: fit-content;
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.landing .localWorkspace:hover {
+  color: var(--accent);
+}
+.homeActions {
+  flex-wrap: wrap;
+}
+@media (max-width: 800px) {
+  .landing .localWorkspace {
+    margin-inline: auto;
+  }
+  .homeHero .homeActions a,
+  .homeHero .homeActions button.homePrimary {
+    padding: 11px 13px;
+    font-size: 14px;
+  }
+}
