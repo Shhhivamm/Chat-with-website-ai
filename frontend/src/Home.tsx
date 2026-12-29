@@ -13,7 +13,12 @@ import {
   MessageCircle,
   CirclePlay,
 } from "lucide-react";
-import { AccountForm, AccountMenu, type Profile } from "./Account";
+import {
+  sessionChanged,
+  AccountForm,
+  AccountMenu,
+  type Profile,
+} from "./Account";
 import { BrandLogo, ThemeToggle, useTheme } from "./Workspace";
 import { request, title, type Chat } from "./api";
 import type { Project } from "./Projects";
@@ -256,6 +261,22 @@ export function Home({ profile }: { profile: Profile }) {
     dialog.current?.showModal();
   }
   const { user } = profile;
+  const [starting, setStarting] = useState(false);
+  const [demoError, setDemoError] = useState("");
+  async function startDemo() {
+    setStarting(true);
+    setDemoError("");
+    try {
+      await request("account/demo", "POST", {});
+      window.history.replaceState(null, "", "/");
+      sessionChanged();
+    } catch (error) {
+      setStarting(false);
+      setDemoError(
+        error instanceof Error ? error.message : "Unable to start demo.",
+      );
+    }
+  }
   const go = (id: string) =>
     document.getElementById(id)?.scrollIntoView({
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -286,6 +307,18 @@ export function Home({ profile }: { profile: Profile }) {
           )}
           <ThemeToggle dark={dark} toggle={toggleTheme} />
         </div>
+        {user?.demo && (
+          <div className="demoIntro">
+            <BrandLogo />
+            <div>
+              <b>Live demo · 1 hour</b>
+              <br />
+              Open your workspace to ask about Mars and Venus or load your own
+              public pages. Chats and projects are temporary. Use the account
+              menu to exit.
+            </div>
+          </div>
+        )}
         {user && <Dashboard name={user.name} />}
         <div className="homeHero">
           <div>
@@ -313,10 +346,17 @@ export function Home({ profile }: { profile: Profile }) {
                   </button>
                 </>
               )}
-              <a href="#demo">
-                <CirclePlay /> Try Demo
-              </a>
+              {!user && profile.demoEnabled && (
+                <button
+                  className="tryDemo"
+                  disabled={starting}
+                  onClick={startDemo}
+                >
+                  <CirclePlay /> {starting ? "Starting…" : "Try Demo"}
+                </button>
+              )}
             </div>
+            {demoError && <p role="alert">{demoError}</p>}
             {!user && !profile.required && (
               <a className="localWorkspace" href="#workspace">
                 Open local workspace <ArrowRight />

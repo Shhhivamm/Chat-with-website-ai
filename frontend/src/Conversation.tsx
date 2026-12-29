@@ -57,7 +57,7 @@ type MessageProps = {
   busy: string;
   last: boolean;
   hasSources: boolean;
-  guided?: boolean;
+
   ask: (q: string, retry?: number) => void;
   rate: (data: { position: number; feedback: string | null }) => void;
   setSource: (source: Source & { number: number }) => void;
@@ -72,7 +72,7 @@ export function ChatMessage({
   busy,
   last,
   hasSources,
-  guided,
+
   ask,
   rate,
   setSource,
@@ -128,15 +128,15 @@ export function ChatMessage({
                 >
                   {copied === i ? <Check /> : <Copy />}
                 </button>
-                {!guided && (
-                  <button
-                    title="Regenerate"
-                    disabled={!hasSources || !!busy}
-                    onClick={() => ask(turn.question, i)}
-                  >
-                    <RefreshCw />
-                  </button>
-                )}
+
+                <button
+                  title="Regenerate"
+                  disabled={!hasSources || !!busy}
+                  onClick={() => ask(turn.question, i)}
+                >
+                  <RefreshCw />
+                </button>
+
                 {["up", "down"].map((v) => (
                   <button
                     key={v}

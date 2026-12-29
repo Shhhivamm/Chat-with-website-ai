@@ -84,7 +84,7 @@
   margin-top: 32px;
 }
 .landing .homePrimary,
-.homeActions a {
+.homeActions :is(a, .tryDemo) {
   display: inline-flex;
   width: fit-content;
   padding: 13px 23px;
@@ -98,7 +98,7 @@
   color: white;
 }
 .landing .homePrimary:hover,
-.homeActions a:hover {
+.homeActions :is(a, .tryDemo):hover {
   filter: brightness(1.18);
 }
 .homeNav .homePrimary {
@@ -306,7 +306,8 @@
   background:
     radial-gradient(ellipse at 74% 32%, #ebe3ff, transparent 47%), #fdfcff;
 }
-.landing:not(.dark) :is(.homeNav, #features, #analytics, .homeActions a) {
+.landing:not(.dark)
+  :is(.homeNav, #features, #analytics, .homeActions :is(a, .tryDemo)) {
   border-color: var(--line);
 }
 .landing:not(.dark)
@@ -387,7 +388,7 @@
   .landing .localWorkspace {
     margin-inline: auto;
   }
-  .homeHero .homeActions a,
+  .homeHero .homeActions :is(a, .tryDemo),
   .homeHero .homeActions button.homePrimary {
     padding: 11px 13px;
     font-size: 14px;

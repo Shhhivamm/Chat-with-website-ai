@@ -27,6 +27,8 @@ COOKIE = "wm_session"
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 NONCE_COOKIE = "wm_google_nonce"
 SESSION_SECONDS = 60 * 60 * 24 * 14
+DEMO_SECONDS = 3600
+demo_enabled = os.getenv("WEBMIND_DEMO", "1") == "1"
 router = APIRouter(prefix="/api/account")
 metadata = MetaData()
 users = Table("wm_users", metadata, Column("id", String, primary_key=True),
@@ -85,7 +87,7 @@ def identity(token):
         row = db.execute(select(users.c.id, users.c.email, users.c.name)
                          .join(sessions, sessions.c.owner == users.c.id)
                          .where(sessions.c.digest == digest(token), sessions.c.expires > time())).mappings().first()
-        return dict(row) if row else None
+        return dict(row, demo=row.id.startswith("demo-")) if row else None
 
 
 async def authenticate(request, call_next):
@@ -97,6 +99,11 @@ async def authenticate(request, call_next):
     raw = request.cookies.get(COOKIE)
     user = await run_in_threadpool(identity, raw) if raw else None
     request.state.user = user
+    if user and user["demo"] and path in ("/api/pages", "/api/ask"):
+        try:
+            limit_attempts(request, "demo-research")
+        except HTTPException as exc:
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
     if not path.startswith("/api/account"):
         if not user and (required or raw):
             return JSONResponse({"detail": "Sign in to continue."}, status_code=401)
@@ -121,7 +128,7 @@ class Credentials(BaseModel):
 def profile(request: Request, response: Response):
     if not request.state.user and request.cookies.get(COOKIE):
         response.delete_cookie(COOKIE)
-    result = dict(user=request.state.user, required=required, cloud=cloud)
+    result = dict(user=request.state.user, required=required, cloud=cloud, demoEnabled=demo_enabled)
     if GOOGLE_CLIENT_ID and not request.state.user:
         nonce = request.cookies.get(NONCE_COOKIE) or secrets.token_urlsafe(32)
         response.set_cookie(NONCE_COOKIE, nonce, httponly=True, secure=secure, samesite="strict")
@@ -133,16 +140,40 @@ def profile(request: Request, response: Response):
 def logout(request: Request, response: Response):
     with engine.begin() as db:
         db.execute(sessions.delete().where(sessions.c.digest == digest(request.cookies.get(COOKIE, ""))))
+        if request.state.user and request.state.user["demo"]:
+            remove_demos(db, [request.state.user["id"]])
     response.delete_cookie(COOKIE)
 
 
-def limit_attempts(request):
-    host = request.client.host
+def limit_attempts(request, scope="login"):
+    host = (scope, request.client.host)
     with guard:
         recent = [t for t in attempts.get(host, []) if t > time() - 60]
         if len(recent) >= 15:
             raise HTTPException(429, "Too many attempts. Try again in a minute.")
         attempts[host] = [*recent, time()]
+
+
+def remove_demos(db, ids):
+    if ids:
+        db.execute(chats.delete().where(chats.c.owner.in_(ids)))
+        db.execute(users.delete().where(users.c.id.in_(ids), users.c.id.startswith("demo-")))
+
+
+@router.post("/demo")
+def demo(request: Request, response: Response):
+    if not demo_enabled:
+        raise HTTPException(403, "Live demos are disabled.")
+    if request.state.user or request.headers.get("X-WebMind-User") != "local":
+        raise HTTPException(409, "Refresh the page to check your current account.")
+    limit_attempts(request, "demo-login")
+    ident = "demo-" + uuid4().hex
+    sites = ["https://science.nasa.gov/mars/facts/", "https://science.nasa.gov/venus/facts/"]
+    settings = {"_workspaces": {"general": {"name": "Space research", "urls": sites}}}
+    with engine.begin() as db:
+        db.execute(users.insert().values(id=ident, name="Demo Explorer",
+                   email=ident + "@webmind.invalid", password="", settings=settings))
+        return start_session(db, ident, request, response, DEMO_SECONDS)
 
 
 class GoogleCredential(BaseModel):
@@ -206,13 +237,15 @@ def login(action: str, data: Credentials, request: Request, response: Response):
         return start_session(db, ident, request, response)
 
 
-def start_session(db, ident, request, response):
+def start_session(db, ident, request, response, lifetime=SESSION_SECONDS):
     token = secrets.token_urlsafe(32)
-    db.execute(sessions.delete().where((sessions.c.expires <= time()) |
-               (sessions.c.digest == digest(request.cookies.get(COOKIE, "")))))
-    db.execute(sessions.insert().values(owner=ident, digest=digest(token), expires=time()+SESSION_SECONDS))
+    expired = (sessions.c.expires <= time()) | (sessions.c.digest == digest(request.cookies.get(COOKIE, "")))
+    demos = db.scalars(select(sessions.c.owner).where(expired, sessions.c.owner.startswith("demo-"))).all()
+    remove_demos(db, demos)
+    db.execute(sessions.delete().where(expired))
+    db.execute(sessions.insert().values(owner=ident, digest=digest(token), expires=time()+lifetime))
     response.delete_cookie(NONCE_COOKIE)
-    response.set_cookie(COOKIE, token, httponly=True, secure=secure, samesite="lax", max_age=SESSION_SECONDS)
+    response.set_cookie(COOKIE, token, httponly=True, secure=secure, samesite="lax", max_age=lifetime)
     return {"id": ident}
 
 

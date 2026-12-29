@@ -3,7 +3,8 @@ import { Cloud, HardDrive, LogIn, LogOut, UserRound, X } from "lucide-react";
 import { request, setIdentity } from "./api";
 
 type Profile = {
-  user: { id: string; name: string; email: string } | null;
+  user: { id: string; name: string; email: string; demo?: boolean } | null;
+  demoEnabled: boolean;
   required: boolean;
   cloud: boolean;
   googleClientId?: string;
@@ -120,7 +121,7 @@ export function AccountGate({
   return children(profile);
 }
 
-function sessionChanged() {
+export function sessionChanged() {
   localStorage.setItem("webmind.session", String(Date.now()));
   location.reload();
 }
@@ -246,11 +247,13 @@ export function AccountMenu({
         <span>
           {user?.name || "Sign in"}
           <small>
-            {cloud
-              ? "Cloud storage"
-              : user
-                ? "Account on this server"
-                : "Local workspace"}
+            {user?.demo
+              ? "Temporary demo"
+              : cloud
+                ? "Cloud storage"
+                : user
+                  ? "Account on this server"
+                  : "Local workspace"}
           </small>
         </span>
         {cloud ? <Cloud /> : <HardDrive />}
@@ -262,11 +265,13 @@ export function AccountMenu({
               <X />
             </button>
             <h2>{user.name}</h2>
-            <p>{user.email}</p>
+            {!user.demo && <p>{user.email}</p>}
             <p>
-              {cloud
-                ? "Chats and projects sync through PostgreSQL."
-                : "Your research is saved in this server’s local database."}
+              {user.demo
+                ? "This one-hour demo ends when you sign out. Your demo chats and projects will be deleted."
+                : cloud
+                  ? "Chats and projects sync through PostgreSQL."
+                  : "Your research is saved in this server’s local database."}
             </p>
             {error && <p role="alert">{error}</p>}
             <button
@@ -274,6 +279,7 @@ export function AccountMenu({
               onClick={async () => {
                 try {
                   await request("account/logout", "POST");
+                  if (user.demo) window.history.replaceState(null, "", "/");
                   sessionChanged();
                 } catch {
                   setError("Sign-out failed. Try again.");
@@ -281,7 +287,7 @@ export function AccountMenu({
               }}
             >
               <LogOut />
-              Sign out
+              {user.demo ? "Exit demo" : "Sign out"}
             </button>
           </>
         ) : (

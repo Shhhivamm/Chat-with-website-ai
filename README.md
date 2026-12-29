@@ -65,6 +65,14 @@ Open [WebMind AI](http://127.0.0.1:8000). FastAPI serves both the compiled front
 
 ## Accounts and storage
 
+### Live demo
+
+**Try Demo** signs visitors into separate one-hour accounts with two NASA links ready for questions. The dashboard starts with zero chats. Questions, comparisons and website indexing use the regular backend and the server's Gemini quota. Demo visitors can load their own public URLs. Avoid entering private information.
+
+**Exit demo** in the account menu deletes that account's projects and chats. Expired demo records are cleaned up at the next successful sign-in. Website indexes use the same disk cache as other accounts.
+
+The demo is enabled by default, including when regular accounts are required. Set `WEBMIND_DEMO=0` and restart the server to disable new demo sessions. Demo research requests are limited to 15 per minute per client IP per server process. Configure provider quotas before public deployment.
+
 ### Enable Google sign-in
 
 1. In [Google Cloud](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid), configure the consent screen and create an OAuth client of type **Web application**. Add test users if your app is in testing.

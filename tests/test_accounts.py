@@ -66,6 +66,44 @@ class AccountsTest(unittest.TestCase):
         result = self.client.post("/api/account/google", json={"credential": "test"})
         self.assertEqual(result.status_code, 503)
 
+    @patch.object(accounts, "demo_enabled", True)
+    def test_live_demo(self):
+        def start(client):
+            return client.post("/api/account/demo", headers={"X-WebMind-User": "local"})
+
+        first = self.client
+        ident = start(first).json()["id"]
+        self.assertTrue(first.get("/api/account").json()["user"]["demo"])
+        self.assertEqual(start(first).status_code, 409)
+        urls = first.get("/api/workspaces").json()[0]["urls"]
+        self.assertEqual(len(urls), 2)
+        with patch("app.key", return_value="test"), patch("app.chat_model"), \
+                patch("app.open_index") as index, patch("app.ask") as ask:
+            index.return_value.notice = ""
+            ask.return_value = dict(question="custom question", answer="generated", sources=[])
+            result = first.post("/api/ask", json={"question": "custom question", "urls": urls})
+            self.assertIn("ident", result.text)
+            ask.assert_called_once()
+        self.assertEqual(len(first.get("/api/chats").json()), 1)
+        second = TestClient(app)
+        self.assertNotEqual(start(second).json()["id"], ident)
+        self.assertEqual(second.get("/api/chats").json(), [])
+        first.post("/api/account/logout")
+        self.assertEqual(first.get("/api/chats").status_code, 401)
+        with accounts.engine.connect() as db:
+            self.assertIsNone(db.scalar(accounts.users.select().where(accounts.users.c.id == ident)))
+            self.assertIsNone(db.scalar(accounts.chats.select().where(accounts.chats.c.owner == ident)))
+        with patch.object(accounts, "time", return_value=accounts.time()+3601):
+            self.assertIsNone(second.get("/api/account").json()["user"])
+            start(first)
+            with accounts.engine.connect() as db:
+                self.assertEqual(len(db.execute(accounts.users.select()).all()), 1)
+
+    @patch.object(accounts, "demo_enabled", False)
+    def test_disabled_demo(self):
+        self.assertFalse(self.client.get("/api/account").json()["demoEnabled"])
+        self.assertEqual(self.client.post("/api/account/demo").status_code, 403)
+
     def test_login_and_isolation(self):
         first = self.client
         self.assertEqual(first.get("/api/chats").status_code,401)

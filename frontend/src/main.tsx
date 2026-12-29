@@ -1,4 +1,3 @@
-import { Demo } from "./Demo";
 import { Home } from "./Home";
 import { AccountGate, type Profile } from "./Account";
 import {
@@ -348,7 +347,9 @@ function App({ profile }: { profile: Profile }) {
   const bottom = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   async function syncProjects() {
-    setProjects(await (await request("workspaces")).json());
+    const list: Project[] = await (await request("workspaces")).json();
+    setProjects(list);
+    return list;
   }
   function switchProject(next: string) {
     select();
@@ -363,19 +364,24 @@ function App({ profile }: { profile: Profile }) {
     setSidebar(true);
   }
   async function sync() {
-    await syncProjects();
+    const list = await syncProjects();
     const saved: Chat[] = await (await request("chats")).json();
     setChats(saved);
-    return saved;
+    return { saved, list };
   }
   useEffect(() => {
     const resume = location.hash.split("/")[1];
     sync()
-      .then((saved) => {
+      .then(({ saved, list }) => {
         const chat = saved.find((c) => c.id === resume);
         if (chat) {
           switchProject(chat.workspace);
           select(chat);
+        } else if (profile.user?.demo && projectId === "general") {
+          const starters =
+            list.find((p) => p.id === "general")?.urls.slice(0, 2) ?? [];
+          setUrls(starters);
+          setRaw(starters.join("\n"));
         }
       })
       .catch((e) => setError(e.message));
@@ -814,7 +820,7 @@ function Site({ profile }: { profile: Profile }) {
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
-  if (route === "#demo") return <Demo />;
+
   if (
     route.split("/")[0] === "#workspace" &&
     (profile.user || !profile.required)
