@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { AccountMenu, type Profile } from "./Account";
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -377,7 +378,28 @@ export function LoadingIndicator({ text }: { text: string }) {
     </span>
   );
 }
-function ThemeToggle({
+export function useTheme() {
+  const [dark, setDark] = useState(localStorage.theme !== "light");
+  function toggleTheme(e: React.MouseEvent) {
+    const r = e.currentTarget.getBoundingClientRect();
+    const change = () => {
+      localStorage.theme = dark ? "light" : "dark";
+      flushSync(() => setDark(!dark));
+    };
+    if (
+      !document.startViewTransition ||
+      matchMedia("(prefers-reduced-motion:reduce)").matches
+    )
+      return change();
+    document.documentElement.style.setProperty(
+      "--origin",
+      r.x + r.width / 2 + "px " + (r.y + r.height / 2) + "px",
+    );
+    document.startViewTransition(change);
+  }
+  return { dark, toggleTheme };
+}
+export function ThemeToggle({
   dark,
   toggle,
 }: {
@@ -385,9 +407,15 @@ function ThemeToggle({
   toggle: React.MouseEventHandler;
 }) {
   return (
-    <button aria-label="Switch theme" onClick={toggle}>
-      {dark ? <Sun /> : <Moon />}
-      {dark ? "Light mode" : "Dark mode"}
+    <button
+      className="squashSwitch"
+      role="switch"
+      aria-checked={dark}
+      aria-label="Dark mode"
+      title={dark ? "Use light theme" : "Use dark theme"}
+      onClick={toggle}
+    >
+      <span>{dark ? <Moon /> : <Sun />}</span>
     </button>
   );
 }
@@ -396,16 +424,12 @@ export function Sidebar({
   children,
   visible,
   close,
-  dark,
-  toggle,
   newChat,
   busy,
 }: {
   children: React.ReactNode;
   visible: boolean;
   close: () => void;
-  dark: boolean;
-  toggle: React.MouseEventHandler;
   profile: Profile;
   newChat: () => void;
   busy: boolean;
@@ -445,13 +469,12 @@ export function Sidebar({
         )}
         <AccountMenu profile={profile} busy={busy} />
         <div className="railfoot">
-          <ThemeToggle dark={dark} toggle={toggle} />
           <button
             aria-label="Settings"
             aria-expanded={settings}
             onClick={() => setSettings(!settings)}
           >
-            <Settings2 />
+            <Settings2 /> Settings
           </button>
         </div>
       </div>
@@ -459,6 +482,8 @@ export function Sidebar({
   );
 }
 export function ChatHeader({
+  dark,
+  toggle,
   onExport,
   sidebar,
   show,
@@ -469,6 +494,8 @@ export function ChatHeader({
   show: () => void;
   count: number;
   name?: string;
+  dark: boolean;
+  toggle: React.MouseEventHandler;
   onExport?: () => void;
 }) {
   return (
@@ -503,6 +530,7 @@ export function ChatHeader({
           <span>Export</span>
         </button>
       )}
+      <ThemeToggle dark={dark} toggle={toggle} />
     </header>
   );
 }

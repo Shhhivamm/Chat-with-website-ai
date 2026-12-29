@@ -13,7 +13,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { AccountForm, AccountMenu, type Profile } from "./Account";
-import { BrandLogo } from "./Workspace";
+import { BrandLogo, ThemeToggle, useTheme } from "./Workspace";
 import { request, title, type Chat } from "./api";
 import type { Project } from "./Projects";
 import "./home.css";
@@ -247,6 +247,7 @@ function Dashboard({ name }: { name: string }) {
 }
 
 export function Home({ profile }: { profile: Profile }) {
+  const { dark, toggleTheme } = useTheme();
   const dialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<"login" | "register">();
   function open(register = false) {
@@ -255,15 +256,13 @@ export function Home({ profile }: { profile: Profile }) {
   }
   const { user } = profile;
   const go = (id: string) =>
-    document
-      .getElementById(id)
-      ?.scrollIntoView({
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "instant"
-          : "smooth",
-      });
+    document.getElementById(id)?.scrollIntoView({
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
   return (
-    <div className="app dark landing">
+    <div className={dark ? "app dark landing" : "app landing"}>
       <div className="homeWrap">
         <div className="homeNav homeRow">
           <div>
@@ -284,6 +283,7 @@ export function Home({ profile }: { profile: Profile }) {
               </button>
             </>
           )}
+          <ThemeToggle dark={dark} toggle={toggleTheme} />
         </div>
         {user && <Dashboard name={user.name} />}
         <div className="homeHero">

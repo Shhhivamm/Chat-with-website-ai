@@ -13,12 +13,13 @@ import "@fontsource-variable/geist";
 import {
   Sidebar,
   ChatHeader,
+  useTheme,
   WelcomeScreen,
   SourceManager,
   ToastNotification,
 } from "./Workspace";
 import { useState, useEffect, useRef } from "react";
-import { flushSync } from "react-dom";
+
 import { createRoot } from "react-dom/client";
 
 import {
@@ -318,7 +319,7 @@ function App({ profile }: { profile: Profile }) {
     [refresh, setRefresh] = useState(false);
   const [limit, setLimit] = useState(5),
     [depth, setDepth] = useState(2);
-  const [dark, setDark] = useState(localStorage.theme !== "light");
+  const { dark, toggleTheme } = useTheme();
   const [sidebar, setSidebar] = useState(!mobile());
   const [compact, setCompact] = useState(mobile);
   useEffect(() => {
@@ -410,23 +411,6 @@ function App({ profile }: { profile: Profile }) {
     if ((turns.length || pending) && pending?.retry === undefined)
       bottom.current?.scrollIntoView();
   }, [pending, turns.length, id]);
-  function toggleTheme(e: React.MouseEvent) {
-    const r = e.currentTarget.getBoundingClientRect();
-    const change = () => {
-      localStorage.theme = dark ? "light" : "dark";
-      flushSync(() => setDark(!dark));
-    };
-    if (
-      !document.startViewTransition ||
-      matchMedia("(prefers-reduced-motion:reduce)").matches
-    )
-      return change();
-    document.documentElement.style.setProperty(
-      "--origin",
-      r.x + r.width / 2 + "px " + (r.y + r.height / 2) + "px",
-    );
-    document.startViewTransition(change);
-  }
   function select(c?: Chat) {
     setId(c?.id);
     setInput("");
@@ -594,8 +578,6 @@ function App({ profile }: { profile: Profile }) {
         profile={profile}
         visible={sidebar}
         close={() => setSidebar(false)}
-        dark={dark}
-        toggle={toggleTheme}
         newChat={() => {
           select();
           setUrls([]);
@@ -655,6 +637,8 @@ function App({ profile }: { profile: Profile }) {
       </Sidebar>
       <main inert={compact && sidebar}>
         <ChatHeader
+          dark={dark}
+          toggle={toggleTheme}
           onExport={chat ? () => setExportChat(chat) : undefined}
           sidebar={sidebar}
           show={showSources}

@@ -301,3 +301,72 @@
     transition: none !important;
   }
 }
+
+.app.landing:not(.dark) {
+  background:
+    radial-gradient(ellipse at 74% 32%, #ebe3ff, transparent 47%), #fdfcff;
+}
+.landing:not(.dark) :is(.homeNav, #features, #analytics, .homeActions a) {
+  border-color: var(--line);
+}
+.landing:not(.dark)
+  :is(
+    .kicker,
+    .homeNav em,
+    .featureGrid svg,
+    .homeNav button:not(.homePrimary):hover
+  ) {
+  color: var(--primary);
+}
+.landing:not(.dark) .homeHero h1 span {
+  background-image: linear-gradient(105deg, #5827c6, #9356ee, #4951c8);
+}
+.landing:not(.dark) .homeHero p {
+  color: var(--muted);
+}
+.landing:not(.dark) .planet {
+  background: radial-gradient(closest-side, #b89efb66, transparent);
+}
+.landing:not(.dark) .planet canvas {
+  filter: brightness(0.69) saturate(1.7);
+  mix-blend-mode: multiply;
+}
+.landing:not(.dark)
+  :is(
+    .featureGrid > div,
+    .metrics > div,
+    .homePanels > div,
+    #analytics select
+  ) {
+  background: var(--surface);
+  color: var(--muted);
+  border-color: var(--line);
+}
+.landing:not(.dark) :is(h3, .metrics strong) {
+  color: var(--ink);
+}
+@media (max-width: 460px) {
+  .homeNav.homeRow {
+    gap: 8px;
+    font-size: 13px;
+  }
+  .homeNav > div {
+    gap: 8px;
+    font-size: 16px;
+  }
+  .homeNav .homePrimary {
+    padding: 7px 9px;
+  }
+  .homeNav .logo {
+    width: 25px;
+    height: 25px;
+  }
+  .homeNav em {
+    margin-left: -4px;
+  }
+}
+@media (max-width: 360px) {
+  .homeNav .logo {
+    display: none;
+  }
+}
