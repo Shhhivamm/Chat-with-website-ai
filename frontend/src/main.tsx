@@ -1,5 +1,5 @@
 import { Home } from "./Home";
-import { AccountGate, type Profile } from "./Account";
+import { AccountGate, DemoSignup, type Profile } from "./Account";
 import {
   ProjectDialog,
   ProjectPicker,
@@ -643,6 +643,9 @@ function App({ profile }: { profile: Profile }) {
       </Sidebar>
       <main inert={compact && sidebar}>
         <ChatHeader
+          signup={
+            <DemoSignup profile={profile} busy={!!busy} resumeChat={chat?.id} />
+          }
           dark={dark}
           toggle={toggleTheme}
           onExport={chat ? () => setExportChat(chat) : undefined}

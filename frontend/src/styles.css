@@ -1257,3 +1257,26 @@ footer .language {
   color: var(--ink);
   font-size: 16px;
 }
+
+.demoSignup {
+  flex: none;
+  padding: 8px 15px;
+  white-space: nowrap;
+}
+.demoIntro .demoSignup {
+  margin-left: auto;
+}
+@media (max-width: 540px) {
+  .demoIntro:has(.demoSignup) {
+    flex-wrap: wrap;
+  }
+  .demoIntro .logo {
+    display: none;
+  }
+  .demoIntro .demoSignup {
+    width: 100%;
+  }
+  header .demoSignup {
+    padding: 6px 10px;
+  }
+}

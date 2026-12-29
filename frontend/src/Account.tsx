@@ -127,15 +127,18 @@ export function sessionChanged() {
 }
 
 export function AccountForm({
+  resumeChat,
   initialRegister = false,
   profile,
   close,
 }: {
   profile: Profile;
   initialRegister?: boolean;
+  resumeChat?: string;
   close?: () => void;
 }) {
-  const [register, setRegister] = useState(initialRegister);
+  const demo = profile.user?.demo ? profile.user : null;
+  const [register, setRegister] = useState(initialRegister || !!demo);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function authenticate(action: string, data: object) {
@@ -143,7 +146,19 @@ export function AccountForm({
     setBusy(true);
     setError("");
     try {
-      await request("account/" + action, "POST", data);
+      const response = await request(
+        "account/" + action,
+        "POST",
+        demo ? { ...data, upgrade: true } : data,
+      );
+      if (demo) {
+        const { id } = await response.json();
+        const project = localStorage.getItem("webmind.project." + demo.id);
+        if (project) localStorage.setItem("webmind.project." + id, project);
+        localStorage.removeItem("webmind.project." + demo.id);
+        if (resumeChat)
+          window.history.replaceState(null, "", "#workspace/" + resumeChat);
+      }
       sessionChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Sign-in failed.");
@@ -168,9 +183,11 @@ export function AccountForm({
       )}
       <h2>{register ? "Create your account" : "Sign in to WebMind AI"}</h2>
       <p>
-        {profile.cloud
-          ? "Access your saved research across devices."
-          : "This account stores research on this server. Your local workspace stays separate."}
+        {demo
+          ? "Keep your chats, sources and workspaces. Choose an email that’s new to WebMind."
+          : profile.cloud
+            ? "Access your saved research across devices."
+            : "This account stores research on this server. Your local workspace stays separate."}
       </p>
       {profile.googleClientId && profile.googleNonce && (
         <GoogleButton
@@ -211,18 +228,61 @@ export function AccountForm({
       <button className="primary wide" disabled={busy}>
         {busy ? "Please wait…" : register ? "Create account" : "Sign in"}
       </button>
+      {!demo && (
+        <button
+          type="button"
+          className="wide"
+          disabled={busy}
+          onClick={() => {
+            setRegister(!register);
+            setError("");
+          }}
+        >
+          {register ? "Already registered? Sign in" : "Create an account"}
+        </button>
+      )}
+    </form>
+  );
+}
+
+export function DemoSignup({
+  profile,
+  busy = false,
+  resumeChat,
+}: {
+  profile: Profile;
+  busy?: boolean;
+  resumeChat?: string;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  if (!profile.user?.demo) return null;
+  return (
+    <>
       <button
-        type="button"
-        className="wide"
+        className="primary demoSignup"
         disabled={busy}
         onClick={() => {
-          setRegister(!register);
-          setError("");
+          setOpen(true);
+          dialog.current?.showModal();
         }}
       >
-        {register ? "Already registered? Sign in" : "Create an account"}
+        Sign up
       </button>
-    </form>
+      <dialog
+        ref={dialog}
+        className="accountDialog"
+        onClose={() => setOpen(false)}
+      >
+        {open && (
+          <AccountForm
+            profile={profile}
+            resumeChat={resumeChat}
+            close={() => dialog.current?.close()}
+          />
+        )}
+      </dialog>
+    </>
   );
 }
 

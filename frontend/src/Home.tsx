@@ -17,6 +17,7 @@ import {
   sessionChanged,
   AccountForm,
   AccountMenu,
+  DemoSignup,
   type Profile,
 } from "./Account";
 import { BrandLogo, ThemeToggle, useTheme } from "./Workspace";
@@ -314,9 +315,9 @@ export function Home({ profile }: { profile: Profile }) {
               <b>Live demo · 1 hour</b>
               <br />
               Open your workspace to ask about Mars and Venus or load your own
-              public pages. Chats and projects are temporary. Use the account
-              menu to exit.
+              public pages. Sign up before the demo ends to keep your research.
             </div>
+            <DemoSignup profile={profile} />
           </div>
         )}
         {user && <Dashboard name={user.name} />}

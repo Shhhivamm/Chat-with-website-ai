@@ -482,6 +482,7 @@ export function Sidebar({
   );
 }
 export function ChatHeader({
+  signup,
   dark,
   toggle,
   onExport,
@@ -497,6 +498,7 @@ export function ChatHeader({
   dark: boolean;
   toggle: React.MouseEventHandler;
   onExport?: () => void;
+  signup: React.ReactNode;
 }) {
   return (
     <header>
@@ -530,6 +532,7 @@ export function ChatHeader({
           <span>Export</span>
         </button>
       )}
+      {signup}
       <ThemeToggle dark={dark} toggle={toggle} />
     </header>
   );

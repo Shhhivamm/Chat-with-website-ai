@@ -99,6 +99,57 @@ class AccountsTest(unittest.TestCase):
             with accounts.engine.connect() as db:
                 self.assertEqual(len(db.execute(accounts.users.select()).all()), 1)
 
+    @patch.object(accounts, "demo_enabled", True)
+    def test_demo_upgrade_keeps_research(self):
+        other = TestClient(app)
+        other.post("/api/account/register", json=self.credentials)
+        c = self.client
+        demo = c.post("/api/account/demo", headers={"X-WebMind-User": "local"}).json()["id"]
+        old_cookie = c.cookies[accounts.COOKIE]
+        project = c.post("/api/workspaces", json={"name": "Planets"}).json()["id"]
+        urls = ["https://example.org/"]
+        with patch("app.key", return_value="test"), patch("app.build_index") as build:
+            build.return_value.notice = ""
+            c.post("/api/pages", json={"workspace": project, "urls": urls})
+            with patch("app.ask", return_value=dict(question="Orbit?", answer="Answer", sources=[])), patch("app.chat_model"):
+                c.post("/api/ask", json={"workspace": project, "urls": urls, "question": "Orbit?"})
+        chats = c.get("/api/chats").json()
+        projects = c.get("/api/workspaces").json()
+        self.assertEqual(chats[0]["workspace"], project)
+        self.assertEqual(projects[1]["urls"], urls)
+        headers = {"X-WebMind-User": demo}
+        path = "/api/account/register"
+        data = dict(self.credentials, upgrade=True)
+        self.assertEqual(c.post(path, json=data, headers=headers).status_code, 409)
+        self.assertEqual(c.get("/api/chats").json(), chats)
+        self.assertEqual(other.get("/api/chats").json(), [])
+        data["email"] = "new@example.org"
+        self.assertEqual(c.post(path, json=data).status_code, 409)
+        self.assertEqual(c.post(path, json=data, headers=headers).status_code, 200)
+        self.assertIsNone(accounts.identity(old_cookie))
+        self.assertFalse(c.get("/api/account").json()["user"]["demo"])
+        c.post("/api/account/logout")
+        self.assertEqual(c.post(path, json=data, headers=headers).status_code, 409)
+        data.pop("upgrade")
+        self.assertEqual(c.post("/api/account/login", json=data).status_code, 200)
+        self.assertEqual(c.get("/api/chats").json(), chats)
+        self.assertEqual(c.get("/api/workspaces").json(), projects)
+
+    @patch.object(accounts, "demo_enabled", True)
+    @patch.object(accounts, "GOOGLE_CLIENT_ID", "client")
+    @patch.object(accounts.id_token, "verify_oauth2_token")
+    def test_demo_google_upgrade(self, verify):
+        c = self.client
+        demo = c.post("/api/account/demo", headers={"X-WebMind-User": "local"}).json()["id"]
+        projects = c.get("/api/workspaces").json()
+        verify.return_value = dict(sub="new", email="new@example.org", email_verified=True,
+                                   nonce=c.get("/api/account").json()["googleNonce"])
+        result = c.post("/api/account/google", headers={"X-WebMind-User": demo},
+                        json={"credential": "test", "upgrade": True})
+        self.assertEqual(result.status_code, 200)
+        self.assertFalse(c.get("/api/account").json()["user"]["demo"])
+        self.assertEqual(c.get("/api/workspaces").json(), projects)
+
     @patch.object(accounts, "demo_enabled", False)
     def test_disabled_demo(self):
         self.assertFalse(self.client.get("/api/account").json()["demoEnabled"])

@@ -69,6 +69,8 @@ Open [WebMind AI](http://127.0.0.1:8000). FastAPI serves both the compiled front
 
 **Try Demo** signs visitors into separate one-hour accounts with two NASA links ready for questions. The dashboard starts with zero chats. Questions, comparisons and website indexing use the regular backend and the server's Gemini quota. Demo visitors can load their own public URLs. Avoid entering private information.
 
+Before the hour ends, select **Sign up** on the demo dashboard or in the chat header. Register with a new email and password or a new Google identity if enabled. Your chats, citations, saved URLs and workspaces carry over to your permanent account. Existing accounts cannot be merged. If registration fails, you can retry while the demo is active.
+
 **Exit demo** in the account menu deletes that account's projects and chats. Expired demo records are cleaned up at the next successful sign-in. Website indexes use the same disk cache as other accounts.
 
 The demo is enabled by default, including when regular accounts are required. Set `WEBMIND_DEMO=0` and restart the server to disable new demo sessions. Demo research requests are limited to 15 per minute per client IP per server process. Configure provider quotas before public deployment.

@@ -119,6 +119,7 @@ async def authenticate(request, call_next):
 
 
 class Credentials(BaseModel):
+    upgrade: bool = False
     email: str = Field(max_length=254)
     password: str = Field(min_length=10, max_length=256)
     name: str = Field(default="", max_length=60)
@@ -129,7 +130,7 @@ def profile(request: Request, response: Response):
     if not request.state.user and request.cookies.get(COOKIE):
         response.delete_cookie(COOKIE)
     result = dict(user=request.state.user, required=required, cloud=cloud, demoEnabled=demo_enabled)
-    if GOOGLE_CLIENT_ID and not request.state.user:
+    if GOOGLE_CLIENT_ID and (not request.state.user or request.state.user["demo"]):
         nonce = request.cookies.get(NONCE_COOKIE) or secrets.token_urlsafe(32)
         response.set_cookie(NONCE_COOKIE, nonce, httponly=True, secure=secure, samesite="strict")
         result.update(googleClientId=GOOGLE_CLIENT_ID, googleNonce=digest(nonce))
@@ -178,10 +179,38 @@ def demo(request: Request, response: Response):
 
 class GoogleCredential(BaseModel):
     credential: str = Field(min_length=1, max_length=16384)
+    upgrade: bool = False
+
+
+def demo_to_upgrade(request, upgrade):
+    user = request.state.user
+    if upgrade:
+        if not user or not user["demo"] or request.headers.get("X-WebMind-User") != user["id"]:
+            raise HTTPException(409, "Demo session expired or changed. Reload the page.")
+        return user["id"]
+    if user and user["demo"]:
+        raise HTTPException(409, "Use Sign up in the demo to keep your research.")
+    return None
+
+
+def create_account(db, demo_id, email, name, password):
+    ident = uuid4().hex
+    fields = dict(id=ident, email=email, name=name, password=password)
+    if demo_id:
+        # Change the temporary ID before session cleanup. Settings include workspaces,
+        # saved URLs, and per-chat metadata. Keep chat IDs and contents unchanged.
+        result = db.execute(users.update().where(users.c.id == demo_id).values(**fields))
+        if result.rowcount != 1:
+            raise HTTPException(409, "This demo has ended. Reload the page.")
+        db.execute(chats.update().where(chats.c.owner == demo_id).values(owner=ident))
+    else:
+        db.execute(users.insert().values(**fields, settings={}))
+    return ident
 
 
 @router.post("/google")
 def google_login(data: GoogleCredential, request: Request, response: Response):
+    demo_id = demo_to_upgrade(request, data.upgrade)
     if not GOOGLE_CLIENT_ID:
         raise HTTPException(503, "Google sign-in is not configured.")
     nonce = request.cookies.get(NONCE_COOKIE)
@@ -201,29 +230,32 @@ def google_login(data: GoogleCredential, request: Request, response: Response):
         raise HTTPException(401, "Google could not verify your sign-in. Refresh and retry.")
     with engine.begin() as db:
         ident = db.scalar(select(google_users.c.owner).where(google_users.c.subject == subject))
+        if ident and demo_id:
+            raise HTTPException(409, "This Google account is already registered. Use a new email to keep your demo.")
         if not ident:
-            ident = uuid4().hex
             name = (claims.get("name") or email.split("@")[0])[:60]
             try:
-                db.execute(users.insert().values(id=ident, email=email, name=name, password="", settings={}))
+                ident = create_account(db, demo_id, email, name, "")
                 db.execute(google_users.insert().values(subject=subject, owner=ident))
             except IntegrityError:
+                if demo_id:
+                    raise HTTPException(409, "Email already registered. Try a new email to keep your demo.")
                 raise HTTPException(409, "Email already registered. Use your existing sign-in method.")
         return start_session(db, ident, request, response)
 
 
 @router.post("/{action}")
 def login(action: str, data: Credentials, request: Request, response: Response):
+    demo_id = demo_to_upgrade(request, data.upgrade and action == "register")
     email = data.email.strip().casefold()
     if action not in ("login", "register") or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise HTTPException(400, "Enter a valid email address.")
     limit_attempts(request)
     with engine.begin() as db:
         if action == "register":
-            ident = uuid4().hex
             try:
-                db.execute(users.insert().values(id=ident, email=email, name=data.name.strip() or email.split("@")[0],
-                           password=hasher.hash(data.password), settings={}))
+                ident = create_account(db, demo_id, email, data.name.strip() or email.split("@")[0],
+                                       hasher.hash(data.password))
             except IntegrityError:
                 raise HTTPException(409, "This email is already registered.")
         else:
