@@ -26,6 +26,46 @@ class AccountsTest(unittest.TestCase):
         self.client = TestClient(app)
         self.credentials = {"email":"alice@example.org","password":"example-test-password"}
 
+    @patch.object(accounts, "GOOGLE_CLIENT_ID", "test-client")
+    @patch.object(accounts.id_token, "verify_oauth2_token")
+    def test_google_session(self, verify):
+        def sign_in():
+            return self.client.post("/api/account/google", json={"credential": "test-token"},
+                                    headers={"X-WebMind-User": "local"})
+
+        def prepare():
+            profile = self.client.get("/api/account").json()
+            self.assertEqual(profile["googleClientId"], "test-client")
+            verify.return_value = dict(sub="abc", email=self.credentials["email"],
+                                       email_verified=True, nonce=profile["googleNonce"])
+
+        prepare()
+        verify.side_effect = ValueError()
+        self.assertEqual(sign_in().status_code, 401)
+        verify.side_effect = None
+        verify.return_value["email_verified"] = False
+        self.assertEqual(sign_in().status_code, 401)
+        verify.return_value.update(email_verified=True, nonce="wrong")
+        self.assertEqual(sign_in().status_code, 401)
+        prepare()
+        ident = sign_in().json()["id"]
+        self.assertEqual(verify.call_args.args[2], "test-client")
+        self.assertEqual(self.client.get("/api/account").json()["user"]["id"], ident)
+        self.client.post("/api/account/logout")
+        self.assertEqual(sign_in().status_code, 403)
+        self.assertEqual(self.client.post("/api/account/login", json=self.credentials).status_code, 401)
+        prepare()
+        verify.return_value["sub"] = "other"
+        self.assertEqual(sign_in().status_code, 409)
+        verify.return_value.update(sub="abc", email="changed@example.org")
+        self.assertEqual(sign_in().json()["id"], ident)
+
+    @patch.object(accounts, "GOOGLE_CLIENT_ID", "")
+    def test_google_disabled(self):
+        self.assertNotIn("googleClientId", self.client.get("/api/account").json())
+        result = self.client.post("/api/account/google", json={"credential": "test"})
+        self.assertEqual(result.status_code, 503)
+
     def test_login_and_isolation(self):
         first = self.client
         self.assertEqual(first.get("/api/chats").status_code,401)

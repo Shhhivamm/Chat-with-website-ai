@@ -6,7 +6,84 @@ type Profile = {
   user: { id: string; name: string; email: string } | null;
   required: boolean;
   cloud: boolean;
+  googleClientId?: string;
+  googleNonce?: string;
 };
+
+type GoogleIdentity = {
+  initialize(config: {
+    client_id: string;
+    nonce: string;
+    callback: (result: { credential: string }) => void;
+  }): void;
+  renderButton(
+    container: HTMLElement,
+    options: { theme: string; text: string; size: string },
+  ): void;
+};
+
+function GoogleButton({
+  clientId,
+  nonce,
+  onCredential,
+}: {
+  clientId: string;
+  nonce: string;
+  onCredential: (token: string) => void;
+}) {
+  const container = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+  const callback = useRef(onCredential);
+  callback.current = onCredential;
+  useEffect(() => {
+    const node = container.current!;
+    const sdk = () =>
+      (window as Window & { google?: { accounts?: { id?: GoogleIdentity } } })
+        .google?.accounts?.id;
+    let active = true;
+    function render() {
+      if (!active) return;
+      const id = sdk();
+      if (!id) return setFailed(true);
+      id.initialize({
+        client_id: clientId,
+        nonce,
+        callback: ({ credential }) => {
+          if (active) callback.current(credential);
+        },
+      });
+      id.renderButton(node, {
+        theme: "outline",
+        text: "continue_with",
+        size: "large",
+      });
+    }
+    const script = document.createElement("script");
+    if (sdk()) render();
+    else {
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.onload = render;
+      script.onerror = () => setFailed(true);
+      document.head.appendChild(script);
+    }
+    return () => {
+      active = false;
+      script.remove();
+      node.replaceChildren();
+    };
+  }, [clientId, nonce]);
+  return (
+    <div style={{ display: "grid", justifyItems: "center", gap: 8 }}>
+      <div ref={container} />
+      <small>
+        {failed
+          ? "Google sign-in unavailable. Use email below."
+          : "or use email"}
+      </small>
+    </div>
+  );
+}
 export function AccountGate({
   children,
 }: {
@@ -60,17 +137,12 @@ export function AccountForm({
   const [register, setRegister] = useState(initialRegister);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function authenticate(action: string, data: object) {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
-      const data = Object.fromEntries(new FormData(e.currentTarget));
-      await request(
-        "account/" + (register ? "register" : "login"),
-        "POST",
-        data,
-      );
+      await request("account/" + action, "POST", data);
       sessionChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Sign-in failed.");
@@ -78,7 +150,16 @@ export function AccountForm({
     }
   }
   return (
-    <form className="accountForm" onSubmit={submit}>
+    <form
+      className="accountForm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        authenticate(
+          register ? "register" : "login",
+          Object.fromEntries(new FormData(e.currentTarget)),
+        );
+      }}
+    >
       {close && (
         <button type="button" aria-label="Close" onClick={close}>
           <X />
@@ -90,6 +171,13 @@ export function AccountForm({
           ? "Access your saved research across devices."
           : "This account stores research on this server. Your local workspace stays separate."}
       </p>
+      {profile.googleClientId && profile.googleNonce && (
+        <GoogleButton
+          clientId={profile.googleClientId}
+          nonce={profile.googleNonce}
+          onCredential={(credential) => authenticate("google", { credential })}
+        />
+      )}
       {register && (
         <label>
           Display name

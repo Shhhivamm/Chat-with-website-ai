@@ -14,6 +14,9 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from google.auth.exceptions import GoogleAuthError, TransportError
+from google.auth.transport.requests import Request as GoogleRequest
+from google.oauth2 import id_token
 from pydantic import BaseModel, Field
 from sqlalchemy import JSON, Column, Float, MetaData, String, Table, create_engine, select
 from sqlalchemy.exc import IntegrityError
@@ -21,12 +24,16 @@ from starlette.concurrency import run_in_threadpool
 
 ROOT = Path(__file__).resolve().parents[1]
 COOKIE = "wm_session"
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+NONCE_COOKIE = "wm_google_nonce"
 SESSION_SECONDS = 60 * 60 * 24 * 14
 router = APIRouter(prefix="/api/account")
 metadata = MetaData()
 users = Table("wm_users", metadata, Column("id", String, primary_key=True),
               Column("email", String, unique=True, nullable=False), Column("name", String),
               Column("password", String, nullable=False), Column("settings", JSON, nullable=False))
+google_users = Table("wm_google_users", metadata, Column("subject", String, primary_key=True),
+                     Column("owner", String, unique=True, nullable=False))
 sessions = Table("wm_sessions", metadata, Column("digest", String, primary_key=True),
                  Column("owner", String, nullable=False), Column("expires", Float, nullable=False))
 chats = Table("wm_chats", metadata, Column("owner", String, primary_key=True),
@@ -114,7 +121,12 @@ class Credentials(BaseModel):
 def profile(request: Request, response: Response):
     if not request.state.user and request.cookies.get(COOKIE):
         response.delete_cookie(COOKIE)
-    return dict(user=request.state.user, required=required, cloud=cloud)
+    result = dict(user=request.state.user, required=required, cloud=cloud)
+    if GOOGLE_CLIENT_ID and not request.state.user:
+        nonce = request.cookies.get(NONCE_COOKIE) or secrets.token_urlsafe(32)
+        response.set_cookie(NONCE_COOKIE, nonce, httponly=True, secure=secure, samesite="strict")
+        result.update(googleClientId=GOOGLE_CLIENT_ID, googleNonce=digest(nonce))
+    return result
 
 
 @router.post("/logout")
@@ -124,18 +136,57 @@ def logout(request: Request, response: Response):
     response.delete_cookie(COOKIE)
 
 
-@router.post("/{action}")
-def login(action: str, data: Credentials, request: Request, response: Response):
-    email = data.email.strip().casefold()
-    if action not in ("login", "register") or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        raise HTTPException(400, "Enter a valid email address.")
+def limit_attempts(request):
     host = request.client.host
     with guard:
         recent = [t for t in attempts.get(host, []) if t > time() - 60]
         if len(recent) >= 15:
             raise HTTPException(429, "Too many attempts. Try again in a minute.")
         attempts[host] = [*recent, time()]
-    token = secrets.token_urlsafe(32)
+
+
+class GoogleCredential(BaseModel):
+    credential: str = Field(min_length=1, max_length=16384)
+
+
+@router.post("/google")
+def google_login(data: GoogleCredential, request: Request, response: Response):
+    if not GOOGLE_CLIENT_ID:
+        raise HTTPException(503, "Google sign-in is not configured.")
+    nonce = request.cookies.get(NONCE_COOKIE)
+    if not nonce or "X-WebMind-User" not in request.headers:
+        raise HTTPException(403, "Refresh the page and try again.")
+    limit_attempts(request)
+    try:
+        claims = id_token.verify_oauth2_token(data.credential, GoogleRequest(), GOOGLE_CLIENT_ID)
+    except TransportError:
+        raise HTTPException(503, "Google is unavailable. Try again later.")
+    except (ValueError, GoogleAuthError):
+        raise HTTPException(401, "Google sign-in failed. Try again.")
+    subject = claims.get("sub")
+    email = (claims.get("email") or "").strip().casefold()
+    if (claims.get("nonce") != digest(nonce) or not subject or not email
+            or claims.get("email_verified") is not True):
+        raise HTTPException(401, "Google could not verify your sign-in. Refresh and retry.")
+    with engine.begin() as db:
+        ident = db.scalar(select(google_users.c.owner).where(google_users.c.subject == subject))
+        if not ident:
+            ident = uuid4().hex
+            name = (claims.get("name") or email.split("@")[0])[:60]
+            try:
+                db.execute(users.insert().values(id=ident, email=email, name=name, password="", settings={}))
+                db.execute(google_users.insert().values(subject=subject, owner=ident))
+            except IntegrityError:
+                raise HTTPException(409, "Email already registered. Use your existing sign-in method.")
+        return start_session(db, ident, request, response)
+
+
+@router.post("/{action}")
+def login(action: str, data: Credentials, request: Request, response: Response):
+    email = data.email.strip().casefold()
+    if action not in ("login", "register") or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(400, "Enter a valid email address.")
+    limit_attempts(request)
     with engine.begin() as db:
         if action == "register":
             ident = uuid4().hex
@@ -147,14 +198,20 @@ def login(action: str, data: Credentials, request: Request, response: Response):
         else:
             row = db.execute(select(users.c.id, users.c.password).where(users.c.email == email)).first()
             try:
-                if not row or not hasher.verify(row.password, data.password):
+                if not row or not row.password or not hasher.verify(row.password, data.password):
                     raise HTTPException(401, "Incorrect email or password.")
             except VerifyMismatchError:
                 raise HTTPException(401, "Incorrect email or password.")
             ident = row.id
-        db.execute(sessions.delete().where((sessions.c.expires <= time()) |
-                   (sessions.c.digest == digest(request.cookies.get(COOKIE, "")))))
-        db.execute(sessions.insert().values(owner=ident, digest=digest(token), expires=time()+SESSION_SECONDS))
+        return start_session(db, ident, request, response)
+
+
+def start_session(db, ident, request, response):
+    token = secrets.token_urlsafe(32)
+    db.execute(sessions.delete().where((sessions.c.expires <= time()) |
+               (sessions.c.digest == digest(request.cookies.get(COOKIE, "")))))
+    db.execute(sessions.insert().values(owner=ident, digest=digest(token), expires=time()+SESSION_SECONDS))
+    response.delete_cookie(NONCE_COOKIE)
     response.set_cookie(COOKIE, token, httponly=True, secure=secure, samesite="lax", max_age=SESSION_SECONDS)
     return {"id": ident}
 

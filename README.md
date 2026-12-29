@@ -65,6 +65,17 @@ Open [WebMind AI](http://127.0.0.1:8000). FastAPI serves both the compiled front
 
 ## Accounts and storage
 
+### Enable Google sign-in
+
+1. In [Google Cloud](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid), configure the consent screen and create an OAuth client of type **Web application**. Add test users if your app is in testing.
+2. Under **Authorized JavaScript origins**, add `http://localhost` and `http://localhost:8000`. Add `http://localhost:5173` if you run Vite. Use the matching hostname and port in your browser. For deployment, add the exact HTTPS origin. The popup flow needs no redirect URI.
+3. Add `GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com` to the root `.env` and restart FastAPI. This is separate from the Gemini API key. No OAuth client secret is needed.
+4. Open **Log in** or **Sign up** and choose **Continue with Google**. The first successful sign-in creates a library. Subsequent sign-ins use Google's stable account ID. If the email belongs to an existing password account, continue using its password. WebMind does not automatically merge accounts.
+
+Without a client ID, WebMind hides the Google button and keeps email sign-in available.
+
+### Email and password
+
 Select **Sign in** at the bottom of the sidebar and choose **Create an account**. Enter a display name, email and password of at least 10 characters. Open your account menu to sign out. Sessions last up to 14 days.
 
 By default, signed-in libraries use SQLite in `webmind-accounts.sqlite3`. Each account has its own chats, workspace names, saved URLs, titles, pins and ratings. Signed-out visitors on this local server see the shared, pre-existing `chat_logs/` workspace. Signing up starts a separate library. Use `WEBMIND_REQUIRE_LOGIN=1` to hide the shared workspace and require an account.
